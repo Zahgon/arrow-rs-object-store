@@ -1,42 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
-//! An object store implementation for Google Cloud Storage
-//!
-//! See the [Feature Flags](crate#feature-flags) section for the difference
-//! between the `gcp` and `gcp-base` features.
-//!
-//! ## Multipart uploads
-//!
-//! [Multipart uploads](https://cloud.google.com/storage/docs/multipart-uploads)
-//! can be initiated with the [`ObjectStore::put_multipart_opts`] method. If neither
-//! [`MultipartUpload::complete`] nor [`MultipartUpload::abort`] is invoked, you may
-//! have parts uploaded to GCS but not used, that you will be charged for. It is recommended
-//! you configure a [lifecycle rule] to abort incomplete multipart uploads after a certain
-//! period of time to avoid being charged for storing partial uploads.
-//!
-//! ## Using HTTP/2
-//!
-//! Google Cloud Storage supports both HTTP/2 and HTTP/1. HTTP/1 is used by default
-//! because it allows much higher throughput in our benchmarks (see
-//! [#5194](https://github.com/apache/arrow-rs/issues/5194)). HTTP/2 can be
-//! enabled by setting [crate::ClientConfigKey::Http1Only] to false.
-//!
-//! [lifecycle rule]: https://cloud.google.com/storage/docs/lifecycle#abort-mpu
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -69,39 +31,25 @@ mod credential;
 
 const STORE: &str = "GCS";
 
-/// [`CredentialProvider`] for [`GoogleCloudStorage`]
 pub type GcpCredentialProvider = Arc<dyn CredentialProvider<Credential = GcpCredential>>;
 
-/// [`GcpSigningCredential`] for [`GoogleCloudStorage`]
 pub type GcpSigningCredentialProvider =
     Arc<dyn CredentialProvider<Credential = GcpSigningCredential>>;
 
-/// Interface for [Google Cloud Storage](https://cloud.google.com/storage/).
 #[derive(Debug, Clone)]
 pub struct GoogleCloudStorage {
     client: Arc<GoogleCloudStorageClient>,
 }
 
 impl std::fmt::Display for GoogleCloudStorage {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "GoogleCloudStorage({})",
-            self.client.config().bucket_name
-        )
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl GoogleCloudStorage {
-    /// Returns the [`GcpCredentialProvider`] used by [`GoogleCloudStorage`]
-    pub fn credentials(&self) -> &GcpCredentialProvider {
-        &self.client.config().credentials
-    }
+    
+    pub fn credentials(&self) -> &GcpCredentialProvider { panic!("STUB: not implemented") }
 
-    /// Returns the [`GcpSigningCredentialProvider`] used by [`GoogleCloudStorage`]
-    pub fn signing_credentials(&self) -> &GcpSigningCredentialProvider {
-        &self.client.config().signing_credentials
-    }
+    pub fn signing_credentials(&self) -> &GcpSigningCredentialProvider { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug)]
@@ -120,35 +68,11 @@ struct UploadState {
 
 #[async_trait]
 impl MultipartUpload for GCSMultipartUpload {
-    fn put_part(&mut self, payload: PutPayload) -> UploadPart {
-        let idx = self.part_idx;
-        self.part_idx += 1;
-        let state = Arc::clone(&self.state);
-        Box::pin(async move {
-            let part = state
-                .client
-                .put_part(&state.path, &state.multipart_id, idx, payload)
-                .await?;
-            state.parts.put(idx, part);
-            Ok(())
-        })
-    }
+    fn put_part(&mut self, payload: PutPayload) -> UploadPart { panic!("STUB: not implemented") }
 
-    async fn complete(&mut self) -> Result<PutResult> {
-        let parts = self.state.parts.finish(self.part_idx)?;
+    async fn complete(&mut self) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-        self.state
-            .client
-            .multipart_complete(&self.state.path, &self.state.multipart_id, parts)
-            .await
-    }
-
-    async fn abort(&mut self) -> Result<()> {
-        self.state
-            .client
-            .multipart_cleanup(&self.state.path, &self.state.multipart_id)
-            .await
-    }
+    async fn abort(&mut self) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -158,143 +82,44 @@ impl ObjectStore for GoogleCloudStorage {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        self.client.put(location, payload, opts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        let upload_id = self.client.multipart_initiate(location, opts).await?;
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-        Ok(Box::new(GCSMultipartUpload {
-            part_idx: 0,
-            state: Arc::new(UploadState {
-                client: Arc::clone(&self.client),
-                path: location.clone(),
-                multipart_id: upload_id.clone(),
-                parts: Default::default(),
-            }),
-        }))
-    }
-
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        self.client.get_opts(location, options).await
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let client = Arc::clone(&self.client);
-        locations
-            .map(move |location| {
-                let client = Arc::clone(&client);
-                async move {
-                    let location = location?;
-                    client.delete_request(&location).await?;
-                    Ok(location)
-                }
-            })
-            .buffered(10)
-            .boxed()
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.client.list(prefix)
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.client.list_with_offset(prefix, offset)
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        self.client.list_with_delimiter(prefix).await
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let CopyOptions {
-            mode,
-            extensions: _,
-        } = options;
-
-        self.client.copy_request(from, to, mode).await
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl MultipartStore for GoogleCloudStorage {
-    /// Create a new multipart upload, returning its [`MultipartId`].
-    ///
-    /// This is the low-level [`MultipartStore`] API, which gives direct control
-    /// over individual parts. See [`ObjectStoreExt::put_multipart`] for a
-    /// higher-level API that handles parts automatically.
-    ///
-    /// # Example
-    ///
-    /// Create a multipart upload, upload two parts, and finalize it by calling
-    /// [`complete_multipart`]:
-    ///
-    /// ```no_run
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// # use object_store::{gcp::GoogleCloudStorageBuilder, multipart::MultipartStore, path::Path, PutPayload};
-    /// #
-    /// let gcs = GoogleCloudStorageBuilder::new()
-    ///     .with_bucket_name("my-bucket")
-    ///     .with_service_account_path("/path/to/service-account.json")
-    ///     .build()?;
-    ///
-    /// let path = Path::from("data/large_file");
-    ///
-    /// // Start the upload, obtaining an id used to reference it in later calls
-    /// let id = gcs.create_multipart(&path).await?;
-    ///
-    /// // Upload the individual parts. Every part except the last must be at least
-    /// // 5 MiB.
-    /// let part0 = gcs
-    ///     .put_part(&path, &id, 0, PutPayload::from(vec![0; 5 * 1024 * 1024]))
-    ///     .await?;
-    /// let part1 = gcs
-    ///     .put_part(&path, &id, 1, PutPayload::from("the final part"))
-    ///     .await?;
-    ///
-    /// // Finalize the upload. The parts must be provided in `part_idx` order.
-    /// gcs.complete_multipart(&path, &id, vec![part0, part1]).await?;
-    /// #     Ok(())
-    /// # }
-    /// ```
-    ///
-    /// Every part except the last must be at least 5 MiB. Parts may be uploaded
-    /// concurrently and in any order, provided each is given the correct
-    /// `part_idx`. See [Cloud Storage multipart upload limits] for the full set of
-    /// size and count constraints.
-    ///
-    /// To discard an upload instead of completing it, call
-    /// [`abort_multipart`] with the same `id`.
-    ///
-    /// [`ObjectStoreExt::put_multipart`]: crate::ObjectStoreExt::put_multipart
-    /// [`complete_multipart`]: MultipartStore::complete_multipart
-    /// [`abort_multipart`]: MultipartStore::abort_multipart
-    /// [Cloud Storage multipart upload limits]: https://docs.cloud.google.com/storage/docs/xml-api/post-object-complete
-    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> {
-        self.client
-            .multipart_initiate(path, PutMultipartOptions::default())
-            .await
-    }
+    
+    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn create_multipart_opts(
         &self,
         path: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<MultipartId> {
-        self.client.multipart_initiate(path, opts).await
-    }
+    ) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn put_part(
         &self,
@@ -302,51 +127,21 @@ impl MultipartStore for GoogleCloudStorage {
         id: &MultipartId,
         part_idx: usize,
         payload: PutPayload,
-    ) -> Result<PartId> {
-        self.client.put_part(path, id, part_idx, payload).await
-    }
+    ) -> Result<PartId> { panic!("STUB: not implemented") }
 
     async fn complete_multipart(
         &self,
         path: &Path,
         id: &MultipartId,
         parts: Vec<PartId>,
-    ) -> Result<PutResult> {
-        self.client.multipart_complete(path, id, parts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> {
-        self.client.multipart_cleanup(path, id).await
-    }
+    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl Signer for GoogleCloudStorage {
-    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
-        if expires_in.as_secs() > 604800 {
-            return Err(crate::Error::Generic {
-                store: STORE,
-                source: "Expiration Time can't be longer than 604800 seconds (7 days).".into(),
-            });
-        }
-
-        let config = self.client.config();
-        let path_url = config.path_url(path);
-        let mut url = Url::parse(&path_url).map_err(|e| crate::Error::Generic {
-            store: STORE,
-            source: format!("Unable to parse url {path_url}: {e}").into(),
-        })?;
-
-        let signing_credentials = self.signing_credentials().get_credential().await?;
-        let authorizer = GCSAuthorizer::new(signing_credentials);
-
-        let crypto = crypto_provider(self.client.config().crypto.as_deref())?;
-        authorizer
-            .sign(crypto, method, &mut url, expires_in, &self.client)
-            .await?;
-
-        Ok(url)
-    }
+    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -355,9 +150,7 @@ impl PaginatedListStore for GoogleCloudStorage {
         &self,
         prefix: Option<&str>,
         opts: PaginatedListOptions,
-    ) -> Result<PaginatedListResult> {
-        self.client.list_request(prefix, opts).await
-    }
+    ) -> Result<PaginatedListResult> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -375,8 +168,7 @@ mod test {
     #[tokio::test]
     async fn gcs_test() {
         maybe_skip_integration!();
-        // tag the extensions of every HTTP response with a marker,
-        // allowing response_extensions to verify their propagation
+        
         let integration = GoogleCloudStorageBuilder::from_env()
             .with_http_connector(MarkerHttpConnector::default())
             .build()
@@ -388,11 +180,9 @@ mod test {
         list_with_delimiter(&integration).await;
         rename_and_copy(&integration).await;
         if integration.client.config().base_url == DEFAULT_GCS_BASE_URL {
-            // Fake GCS server doesn't currently honor ifGenerationMatch
-            // https://github.com/fsouza/fake-gcs-server/issues/994
+            
             copy_if_not_exists(&integration).await;
-            // Fake GCS server does not yet implement XML Multipart uploads
-            // https://github.com/fsouza/fake-gcs-server/issues/852
+            
             stream_get(&integration).await;
             multipart(&integration, &integration).await;
             multipart_with_opts(&integration, &integration).await;
@@ -400,14 +190,13 @@ mod test {
             multipart_race_condition(&integration, true).await;
             multipart_out_of_order(&integration).await;
             list_paginated(&integration, &integration).await;
-            // Fake GCS server doesn't currently honor preconditions
+            
             get_opts(&integration).await;
             put_opts(&integration, true).await;
-            // Fake GCS server doesn't currently support attributes
+            
             put_get_attributes(&integration).await;
         }
 
-        // Fake GCS server does not yet implement XML Multipart uploads
         let test_multipart = integration.client.config().base_url == DEFAULT_GCS_BASE_URL;
         response_extensions(&integration, test_multipart).await;
     }

@@ -1,19 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
 use crate::client::{
     HttpError, HttpErrorKind, HttpRequest, HttpResponse, HttpResponseBody, HttpService,
@@ -29,22 +13,14 @@ use thiserror::Error;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-/// Spawn error
 #[derive(Debug, Error)]
 #[error("SpawnError")]
 struct SpawnError {}
 
 impl From<SpawnError> for HttpError {
-    fn from(value: SpawnError) -> Self {
-        Self::new(HttpErrorKind::Interrupted, value)
-    }
+    fn from(value: SpawnError) -> Self { panic!("STUB: not implemented") }
 }
 
-/// Wraps a provided [`HttpService`] and runs it on a separate tokio runtime
-///
-/// See example on [`SpawnedReqwestConnector`]
-///
-/// [`SpawnedReqwestConnector`]: crate::client::http::SpawnedReqwestConnector
 #[derive(Debug)]
 pub struct SpawnService<T: HttpService + Clone> {
     inner: T,
@@ -52,61 +28,18 @@ pub struct SpawnService<T: HttpService + Clone> {
 }
 
 impl<T: HttpService + Clone> SpawnService<T> {
-    /// Creates a new [`SpawnService`] from the provided
-    pub fn new(inner: T, runtime: Handle) -> Self {
-        Self { inner, runtime }
-    }
+    
+    pub fn new(inner: T, runtime: Handle) -> Self { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl<T: HttpService + Clone> HttpService for SpawnService<T> {
-    async fn call(&self, req: HttpRequest) -> Result<HttpResponse, HttpError> {
-        let inner = self.inner.clone();
-        let (send, recv) = tokio::sync::oneshot::channel();
-
-        // We use an unbounded channel to prevent backpressure across the runtime boundary
-        // which could in turn starve the underlying IO operations
-        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-
-        let handle = SpawnHandle(self.runtime.spawn(async move {
-            let r = match HttpService::call(&inner, req).await {
-                Ok(resp) => resp,
-                Err(e) => {
-                    let _ = send.send(Err(e));
-                    return;
-                }
-            };
-
-            let (parts, mut body) = r.into_parts();
-            if send.send(Ok(parts)).is_err() {
-                return;
-            }
-
-            while let Some(x) = body.frame().await {
-                if sender.send(x).is_err() {
-                    return;
-                }
-            }
-        }));
-
-        let parts = recv.await.map_err(|_| SpawnError {})??;
-
-        Ok(Response::from_parts(
-            parts,
-            HttpResponseBody::new(SpawnBody {
-                stream: receiver,
-                _worker: handle,
-            }),
-        ))
-    }
+    async fn call(&self, req: HttpRequest) -> Result<HttpResponse, HttpError> { panic!("STUB: not implemented") }
 }
 
-/// A wrapper around a [`JoinHandle`] that aborts on drop
 struct SpawnHandle(JoinHandle<()>);
 impl Drop for SpawnHandle {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 
 type StreamItem = Result<Frame<Bytes>, HttpError>;
@@ -120,9 +53,7 @@ impl Body for SpawnBody {
     type Data = Bytes;
     type Error = HttpError;
 
-    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<StreamItem>> {
-        self.stream.poll_recv(cx)
-    }
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<StreamItem>> { panic!("STUB: not implemented") }
 }
 
 #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]

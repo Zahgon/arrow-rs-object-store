@@ -1,21 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
-//! An object store wrapper handling a constant path prefix
 use bytes::Bytes;
 use futures_util::{StreamExt, TryStreamExt, stream::BoxStream};
 use std::ops::Range;
@@ -29,7 +12,6 @@ use crate::{
     ObjectStore, PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions, Result,
 };
 
-/// Store wrapper that applies a constant prefix to all paths handled by the store.
 #[derive(Debug, Clone)]
 pub struct PrefixStore<T> {
     prefix: Path,
@@ -37,70 +19,25 @@ pub struct PrefixStore<T> {
 }
 
 impl<T> std::fmt::Display for PrefixStore<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "PrefixObjectStore({})", self.prefix.as_ref())
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl<T> PrefixStore<T> {
-    /// Create a new instance of [`PrefixStore`]
-    pub fn new(store: T, prefix: impl Into<Path>) -> Self {
-        Self {
-            prefix: prefix.into(),
-            inner: store,
-        }
-    }
+    
+    pub fn new(store: T, prefix: impl Into<Path>) -> Self { panic!("STUB: not implemented") }
 
-    /// Create the full path from a path relative to prefix
-    fn full_path(&self, location: &Path) -> Path {
-        full_path(&self.prefix, location)
-    }
+    fn full_path(&self, location: &Path) -> Path { panic!("STUB: not implemented") }
 
-    /// Strip the constant prefix from a given path
-    fn strip_prefix(&self, path: Path) -> Path {
-        strip_prefix(&self.prefix, path)
-    }
+    fn strip_prefix(&self, path: Path) -> Path { panic!("STUB: not implemented") }
 
-    /// Strip the constant prefix from a given ObjectMeta
-    fn strip_meta(&self, meta: ObjectMeta) -> ObjectMeta {
-        strip_meta(&self.prefix, meta)
-    }
+    fn strip_meta(&self, meta: ObjectMeta) -> ObjectMeta { panic!("STUB: not implemented") }
 }
 
-// Note: This is a relative hack to move these functions to pure functions so they don't rely
-// on the `self` lifetime.
+fn full_path(prefix: &Path, path: &Path) -> Path { panic!("STUB: not implemented") }
 
-/// Create the full path from a path relative to prefix
-fn full_path(prefix: &Path, path: &Path) -> Path {
-    prefix.parts().chain(path.parts()).collect()
-}
+fn strip_prefix(prefix: &Path, path: Path) -> Path { panic!("STUB: not implemented") }
 
-/// Strip the constant prefix from a given path
-fn strip_prefix(prefix: &Path, path: Path) -> Path {
-    // Note cannot use match because of borrow checker
-    if let Some(suffix) = path.prefix_match(prefix) {
-        return suffix.collect();
-    }
-    path
-}
-
-/// Strip the constant prefix from a given ObjectMeta
-fn strip_meta(prefix: &Path, meta: ObjectMeta) -> ObjectMeta {
-    let ObjectMeta {
-        last_modified,
-        size,
-        location,
-        e_tag,
-        version,
-    } = meta;
-    ObjectMeta {
-        last_modified,
-        size,
-        location: strip_prefix(prefix, location),
-        e_tag,
-        version,
-    }
-}
+fn strip_meta(prefix: &Path, meta: ObjectMeta) -> ObjectMeta { panic!("STUB: not implemented") }
 
 #[async_trait::async_trait]
 #[deny(clippy::missing_trait_methods)]
@@ -110,114 +47,47 @@ impl<T: ObjectStore> ObjectStore for PrefixStore<T> {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        let full_path = self.full_path(location);
-        self.inner.put_opts(&full_path, payload, opts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        let full_path = self.full_path(location);
-        self.inner.put_multipart_opts(&full_path, opts).await
-    }
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        let full_path = self.full_path(location);
-        let mut result = self.inner.get_opts(&full_path, options).await?;
-        result.meta = self.strip_meta(result.meta);
-        Ok(result)
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
-    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> {
-        let full_path = self.full_path(location);
-        self.inner.get_ranges(&full_path, ranges).await
-    }
+    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let prefix = self.prefix.clone();
-        let locations = locations
-            .map(move |location| location.map(|loc| full_path(&prefix, &loc)))
-            .boxed();
-        let prefix = self.prefix.clone();
-        self.inner
-            .delete_stream(locations)
-            .map(move |location| location.map(|loc| strip_prefix(&prefix, loc)))
-            .boxed()
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        let prefix = self.full_path(prefix.unwrap_or(&Path::default()));
-        let s = self.inner.list(Some(&prefix));
-        let slf_prefix = self.prefix.clone();
-        s.map_ok(move |meta| strip_meta(&slf_prefix, meta)).boxed()
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        let offset = self.full_path(offset);
-        let prefix = self.full_path(prefix.unwrap_or(&Path::default()));
-        let s = self.inner.list_with_offset(Some(&prefix), &offset);
-        let slf_prefix = self.prefix.clone();
-        s.map_ok(move |meta| strip_meta(&slf_prefix, meta)).boxed()
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        let prefix = self.full_path(prefix.unwrap_or(&Path::default()));
-        self.inner
-            .list_with_delimiter(Some(&prefix))
-            .await
-            .map(|lst| ListResult {
-                common_prefixes: lst
-                    .common_prefixes
-                    .into_iter()
-                    .map(|p| self.strip_prefix(p))
-                    .collect(),
-                objects: lst
-                    .objects
-                    .into_iter()
-                    .map(|meta| self.strip_meta(meta))
-                    .collect(),
-                extensions: lst.extensions,
-            })
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let full_from = self.full_path(from);
-        let full_to = self.full_path(to);
-        self.inner.copy_opts(&full_from, &full_to, options).await
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 
-    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> {
-        let full_from = self.full_path(from);
-        let full_to = self.full_path(to);
-        self.inner.rename_opts(&full_from, &full_to, options).await
-    }
+    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait::async_trait]
 impl<T: MultipartStore> MultipartStore for PrefixStore<T> {
-    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> {
-        let full_path = self.full_path(path);
-        self.inner.create_multipart(&full_path).await
-    }
+    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn create_multipart_opts(
         &self,
         path: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<MultipartId> {
-        let full_path = self.full_path(path);
-        self.inner.create_multipart_opts(&full_path, opts).await
-    }
+    ) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn put_part(
         &self,
@@ -225,25 +95,16 @@ impl<T: MultipartStore> MultipartStore for PrefixStore<T> {
         id: &MultipartId,
         part_idx: usize,
         data: PutPayload,
-    ) -> Result<PartId> {
-        let full_path = self.full_path(path);
-        self.inner.put_part(&full_path, id, part_idx, data).await
-    }
+    ) -> Result<PartId> { panic!("STUB: not implemented") }
 
     async fn complete_multipart(
         &self,
         path: &Path,
         id: &MultipartId,
         parts: Vec<PartId>,
-    ) -> Result<PutResult> {
-        let full_path = self.full_path(path);
-        self.inner.complete_multipart(&full_path, id, parts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> {
-        let full_path = self.full_path(path);
-        self.inner.abort_multipart(&full_path, id).await
-    }
+    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[cfg(feature = "cloud-base")]
@@ -254,26 +115,14 @@ impl<T: Signer> Signer for PrefixStore<T> {
         method: http::Method,
         path: &Path,
         expires_in: std::time::Duration,
-    ) -> Result<url::Url> {
-        self.inner
-            .signed_url(method, &self.full_path(path), expires_in)
-            .await
-    }
+    ) -> Result<url::Url> { panic!("STUB: not implemented") }
 
     async fn signed_urls(
         &self,
         method: http::Method,
         paths: &[Path],
         expires_in: std::time::Duration,
-    ) -> Result<Vec<url::Url>> {
-        self.inner
-            .signed_urls(
-                method,
-                &paths.iter().map(|p| self.full_path(p)).collect::<Vec<_>>(),
-                expires_in,
-            )
-            .await
-    }
+    ) -> Result<Vec<url::Url>> { panic!("STUB: not implemented") }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -350,11 +199,6 @@ mod tests {
         assert_eq!(&*read_data, data)
     }
 
-    // Regression test for
-    // https://github.com/apache/arrow-rs-object-store/issues/664:
-    // head/get returned an ObjectMeta whose location still contained the
-    // prefix, so round-tripping the returned location back into the store would
-    // double-prefix it.
     #[tokio::test]
     async fn prefix_head_get_strip_prefix() {
         let store = PrefixStore::new(InMemory::new(), "prefix");
@@ -366,7 +210,6 @@ mod tests {
         let get = store.get(&path).await.unwrap();
         assert_eq!(get.meta.location, path);
 
-        // The returned location must round-trip back into the same store.
         store.get(&head.location).await.unwrap();
     }
 

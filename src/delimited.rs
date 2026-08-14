@@ -1,21 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
-
-//! Utility for streaming newline delimited files from object storage
 
 use std::collections::VecDeque;
 
@@ -34,121 +16,42 @@ enum Error {
 }
 
 impl From<Error> for super::Error {
-    fn from(err: Error) -> Self {
-        Self::Generic {
-            store: "LineDelimiter",
-            source: Box::new(err),
-        }
-    }
+    fn from(err: Error) -> Self { panic!("STUB: not implemented") }
 }
 
-/// The ASCII encoding of `"`
 const QUOTE: u8 = b'"';
 
-/// The ASCII encoding of `\n`
 const NEWLINE: u8 = b'\n';
 
-/// The ASCII encoding of `\`
 const ESCAPE: u8 = b'\\';
 
-/// [`LineDelimiter`] is provided with a stream of [`Bytes`] and returns an iterator
-/// of [`Bytes`] containing a whole number of new line delimited records
 #[derive(Debug, Default)]
 struct LineDelimiter {
-    /// Complete chunks of [`Bytes`]
+    
     complete: VecDeque<Bytes>,
-    /// Remainder bytes that form the next record
+    
     remainder: Vec<u8>,
-    /// True if the last character was the escape character
+    
     is_escape: bool,
-    /// True if currently processing a quoted string
+    
     is_quote: bool,
 }
 
 impl LineDelimiter {
-    /// Creates a new [`LineDelimiter`] with the provided delimiter
-    fn new() -> Self {
-        Self::default()
-    }
+    
+    fn new() -> Self { panic!("STUB: not implemented") }
 
-    /// Adds the next set of [`Bytes`]
-    fn push(&mut self, val: impl Into<Bytes>) {
-        let val: Bytes = val.into();
+    fn push(&mut self, val: impl Into<Bytes>) { panic!("STUB: not implemented") }
 
-        let is_escape = &mut self.is_escape;
-        let is_quote = &mut self.is_quote;
-        let mut record_ends = val.iter().enumerate().filter_map(|(idx, v)| {
-            if *is_escape {
-                *is_escape = false;
-                None
-            } else if *v == ESCAPE {
-                *is_escape = true;
-                None
-            } else if *v == QUOTE {
-                *is_quote = !*is_quote;
-                None
-            } else if *is_quote {
-                None
-            } else {
-                (*v == NEWLINE).then_some(idx + 1)
-            }
-        });
-
-        let start_offset = match self.remainder.is_empty() {
-            true => 0,
-            false => match record_ends.next() {
-                Some(idx) => {
-                    self.remainder.extend_from_slice(&val[0..idx]);
-                    self.complete
-                        .push_back(Bytes::from(std::mem::take(&mut self.remainder)));
-                    idx
-                }
-                None => {
-                    self.remainder.extend_from_slice(&val);
-                    return;
-                }
-            },
-        };
-        let end_offset = record_ends.last().unwrap_or(start_offset);
-        if start_offset != end_offset {
-            self.complete.push_back(val.slice(start_offset..end_offset));
-        }
-
-        if end_offset != val.len() {
-            self.remainder.extend_from_slice(&val[end_offset..])
-        }
-    }
-
-    /// Marks the end of the stream, delimiting any remaining bytes
-    ///
-    /// Returns `true` if there is no remaining data to be read
-    fn finish(&mut self) -> Result<bool> {
-        if !self.remainder.is_empty() {
-            if self.is_quote {
-                Err(Error::UnterminatedString)?;
-            }
-            if self.is_escape {
-                Err(Error::TrailingEscape)?;
-            }
-
-            self.complete
-                .push_back(Bytes::from(std::mem::take(&mut self.remainder)))
-        }
-        Ok(self.complete.is_empty())
-    }
+    fn finish(&mut self) -> Result<bool> { panic!("STUB: not implemented") }
 }
 
 impl Iterator for LineDelimiter {
     type Item = Bytes;
 
-    fn next(&mut self) -> Option<Self::Item> {
-        self.complete.pop_front()
-    }
+    fn next(&mut self) -> Option<Self::Item> { panic!("STUB: not implemented") }
 }
 
-/// Given a [`Stream`] of [`Bytes`] returns a [`Stream`] where each
-/// yielded [`Bytes`] contains a whole number of new line delimited records
-/// accounting for `\` style escapes and `"` quotes
 pub fn newline_delimited_stream<S>(s: S) -> impl Stream<Item = Result<Bytes>>
 where
     S: Stream<Item = Result<Bytes>> + Unpin,
@@ -215,7 +118,6 @@ mod tests {
         assert_eq!(delimiter.next().unwrap(), Bytes::from("\"hello\"\n"));
         assert!(delimiter.next().is_none());
 
-        // Verify can push further data
         delimiter.push("\"foo\nbar\",\"fiz\\\"inner\\\"\"\nhello");
         assert!(!delimiter.finish().unwrap());
 

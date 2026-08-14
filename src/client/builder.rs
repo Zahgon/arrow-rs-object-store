@@ -1,19 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
 use crate::client::{HttpClient, HttpError, HttpErrorKind, HttpRequest, HttpRequestBody};
 use http::header::{InvalidHeaderName, InvalidHeaderValue};
@@ -39,15 +23,11 @@ pub(crate) enum RequestBuilderError {
 }
 
 impl From<RequestBuilderError> for HttpError {
-    fn from(value: RequestBuilderError) -> Self {
-        Self::new(HttpErrorKind::Request, value)
-    }
+    fn from(value: RequestBuilderError) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<std::convert::Infallible> for RequestBuilderError {
-    fn from(value: std::convert::Infallible) -> Self {
-        match value {}
-    }
+    fn from(value: std::convert::Infallible) -> Self { panic!("STUB: not implemented") }
 }
 
 pub(crate) struct HttpRequestBuilder {
@@ -56,47 +36,20 @@ pub(crate) struct HttpRequestBuilder {
 }
 
 impl HttpRequestBuilder {
-    pub(crate) fn new(client: HttpClient) -> Self {
-        Self {
-            client,
-            request: Ok(HttpRequest::new(HttpRequestBody::empty())),
-        }
-    }
+    pub(crate) fn new(client: HttpClient) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(any(feature = "aws-base", feature = "azure-base"))]
-    pub(crate) fn from_parts(client: HttpClient, request: HttpRequest) -> Self {
-        Self {
-            client,
-            request: Ok(request),
-        }
-    }
+    pub(crate) fn from_parts(client: HttpClient, request: HttpRequest) -> Self { panic!("STUB: not implemented") }
 
-    pub(crate) fn method(mut self, method: Method) -> Self {
-        if let Ok(r) = &mut self.request {
-            *r.method_mut() = method;
-        }
-        self
-    }
+    pub(crate) fn method(mut self, method: Method) -> Self { panic!("STUB: not implemented") }
 
     pub(crate) fn uri<U>(mut self, url: U) -> Self
     where
         U: TryInto<Uri>,
         U::Error: Into<RequestBuilderError>,
-    {
-        match (url.try_into(), &mut self.request) {
-            (Ok(uri), Ok(r)) => *r.uri_mut() = uri,
-            (Err(e), Ok(_)) => self.request = Err(e.into()),
-            (_, Err(_)) => {}
-        }
-        self
-    }
+    { panic!("STUB: not implemented") }
 
-    pub(crate) fn extensions(mut self, extensions: ::http::Extensions) -> Self {
-        if let Ok(r) = &mut self.request {
-            *r.extensions_mut() = extensions;
-        }
-        self
-    }
+    pub(crate) fn extensions(mut self, extensions: ::http::Extensions) -> Self { panic!("STUB: not implemented") }
 
     pub(crate) fn header<K, V>(mut self, name: K, value: V) -> Self
     where
@@ -104,61 +57,11 @@ impl HttpRequestBuilder {
         K::Error: Into<RequestBuilderError>,
         V: TryInto<HeaderValue>,
         V::Error: Into<RequestBuilderError>,
-    {
-        match (name.try_into(), value.try_into(), &mut self.request) {
-            (Ok(name), Ok(value), Ok(r)) => {
-                r.headers_mut().insert(name, value);
-            }
-            (Err(e), _, Ok(_)) => self.request = Err(e.into()),
-            (_, Err(e), Ok(_)) => self.request = Err(e.into()),
-            (_, _, Err(_)) => {}
-        }
-        self
-    }
+    { panic!("STUB: not implemented") }
 
     #[cfg(feature = "aws-base")]
-    pub(crate) fn headers(mut self, headers: http::HeaderMap) -> Self {
-        use http::header::{Entry, OccupiedEntry};
+    pub(crate) fn headers(mut self, headers: http::HeaderMap) -> Self { panic!("STUB: not implemented") }
 
-        if let Ok(ref mut req) = self.request {
-            // IntoIter of HeaderMap yields (Option<HeaderName>, HeaderValue).
-            // The first time a name is yielded, it will be Some(name), and if
-            // there are more values with the same name, the next yield will be
-            // None.
-
-            let mut prev_entry: Option<OccupiedEntry<'_, _>> = None;
-            for (key, value) in headers {
-                match key {
-                    Some(key) => match req.headers_mut().entry(key) {
-                        Entry::Occupied(mut e) => {
-                            e.insert(value);
-                            prev_entry = Some(e);
-                        }
-                        Entry::Vacant(e) => {
-                            let e = e.insert_entry(value);
-                            prev_entry = Some(e);
-                        }
-                    },
-                    None => match prev_entry {
-                        Some(ref mut entry) => {
-                            entry.append(value);
-                        }
-                        None => unreachable!("HeaderMap::into_iter yielded None first"),
-                    },
-                }
-            }
-        }
-        self
-    }
-
-    /// Insert a header whose value is marked [sensitive], so it is redacted from
-    /// the `Debug` representation of the request and any `HeaderValue`.
-    ///
-    /// Used for secret material carried in headers (e.g. Azure customer-provided
-    /// encryption keys) so it cannot leak through diagnostics as well as bearer
-    /// auth tokens by GCP.
-    ///
-    /// [sensitive]: HeaderValue::set_sensitive
     #[cfg(any(feature = "gcp-base", feature = "azure-base"))]
     pub(crate) fn sensitive_header<K, V>(mut self, name: K, value: V) -> Self
     where
@@ -166,35 +69,13 @@ impl HttpRequestBuilder {
         K::Error: Into<RequestBuilderError>,
         V: TryInto<HeaderValue>,
         V::Error: Into<RequestBuilderError>,
-    {
-        match (name.try_into(), value.try_into(), &mut self.request) {
-            (Ok(name), Ok(mut value), Ok(r)) => {
-                value.set_sensitive(true);
-                r.headers_mut().insert(name, value);
-            }
-            (Err(e), _, Ok(_)) => self.request = Err(e.into()),
-            (_, Err(e), Ok(_)) => self.request = Err(e.into()),
-            (_, _, Err(_)) => {}
-        }
-        self
-    }
+    { panic!("STUB: not implemented") }
 
     #[cfg(feature = "gcp-base")]
-    pub(crate) fn bearer_auth(self, token: &str) -> Self {
-        self.sensitive_header(http::header::AUTHORIZATION, format!("Bearer {token}"))
-    }
+    pub(crate) fn bearer_auth(self, token: &str) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(feature = "gcp-base")]
-    pub(crate) fn json<S: serde::Serialize>(mut self, s: S) -> Self {
-        match (serde_json::to_vec(&s), &mut self.request) {
-            (Ok(json), Ok(request)) => {
-                *request.body_mut() = json.into();
-            }
-            (Err(e), Ok(_)) => self.request = Err(e.into()),
-            (_, Err(_)) => {}
-        }
-        self
-    }
+    pub(crate) fn json<S: serde::Serialize>(mut self, s: S) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(any(
         test,
@@ -202,65 +83,15 @@ impl HttpRequestBuilder {
         feature = "gcp-base",
         feature = "azure-base"
     ))]
-    pub(crate) fn query<T: serde::Serialize + ?Sized>(mut self, query: &T) -> Self {
-        let mut error = None;
-        if let Ok(ref mut req) = self.request {
-            let mut out = format!("{}?", req.uri().path());
-            let start_position = out.len();
-            let mut encoder = form_urlencoded::Serializer::for_suffix(&mut out, start_position);
-            let serializer = serde_urlencoded::Serializer::new(&mut encoder);
-
-            if let Err(err) = query.serialize(serializer) {
-                error = Some(err.into());
-            }
-
-            match http::uri::PathAndQuery::from_maybe_shared(out) {
-                Ok(p) => {
-                    let mut parts = req.uri().clone().into_parts();
-                    parts.path_and_query = Some(p);
-                    *req.uri_mut() = Uri::from_parts(parts).unwrap();
-                }
-                Err(err) => error = Some(err.into()),
-            }
-        }
-        if let Some(err) = error {
-            self.request = Err(err);
-        }
-        self
-    }
+    pub(crate) fn query<T: serde::Serialize + ?Sized>(mut self, query: &T) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(any(feature = "gcp-base", feature = "azure-base"))]
-    pub(crate) fn form<T: serde::Serialize>(mut self, form: T) -> Self {
-        let mut error = None;
-        if let Ok(ref mut req) = self.request {
-            match serde_urlencoded::to_string(form) {
-                Ok(body) => {
-                    req.headers_mut().insert(
-                        http::header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/x-www-form-urlencoded"),
-                    );
-                    *req.body_mut() = body.into();
-                }
-                Err(err) => error = Some(err.into()),
-            }
-        }
-        if let Some(err) = error {
-            self.request = Err(err);
-        }
-        self
-    }
+    pub(crate) fn form<T: serde::Serialize>(mut self, form: T) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(any(feature = "aws-base", feature = "gcp-base", feature = "azure-base"))]
-    pub(crate) fn body(mut self, b: impl Into<HttpRequestBody>) -> Self {
-        if let Ok(r) = &mut self.request {
-            *r.body_mut() = b.into();
-        }
-        self
-    }
+    pub(crate) fn body(mut self, b: impl Into<HttpRequestBody>) -> Self { panic!("STUB: not implemented") }
 
-    pub(crate) fn into_parts(self) -> (HttpClient, Result<HttpRequest, RequestBuilderError>) {
-        (self.client, self.request)
-    }
+    pub(crate) fn into_parts(self) -> (HttpClient, Result<HttpRequest, RequestBuilderError>) { panic!("STUB: not implemented") }
 }
 
 #[cfg(any(test, feature = "azure-base"))]
@@ -270,28 +101,7 @@ where
     I::Item: std::borrow::Borrow<(K, V)>,
     K: AsRef<str>,
     V: AsRef<str>,
-{
-    let mut parts = uri.clone().into_parts();
-
-    let mut out = match parts.path_and_query {
-        Some(p) => match p.query() {
-            Some(query) => format!("{}?{}", p.path(), query),
-            None => format!("{}?", p.path()),
-        },
-        None => "/?".to_string(),
-    };
-    let mut serializer = if out.ends_with('?') {
-        let start_position = out.len();
-        form_urlencoded::Serializer::for_suffix(&mut out, start_position)
-    } else {
-        form_urlencoded::Serializer::new(&mut out)
-    };
-
-    serializer.extend_pairs(query_pairs);
-
-    parts.path_and_query = Some(out.try_into().unwrap());
-    *uri = Uri::from_parts(parts).unwrap();
-}
+{ panic!("STUB: not implemented") }
 
 #[cfg(test)]
 mod tests {

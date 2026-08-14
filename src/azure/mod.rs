@@ -1,31 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
-//! An object store implementation for Azure blob storage
-//!
-//! See the [Feature Flags](crate#feature-flags) section for the difference
-//! between the `azure` and `azure-base` features.
-//!
-//! ## Streaming uploads
-//!
-//! [`ObjectStore::put_multipart_opts`] will upload data in blocks and write a blob from those blocks.
-//!
-//! Unused blocks will automatically be dropped after 7 days.
-//!
 use crate::{
     CopyMode, CopyOptions, Error, GetOptions, GetResult, ListResult, MultipartId, MultipartUpload,
     ObjectMeta, ObjectStore, PutMultipartOptions, PutOptions, PutPayload, PutResult, Result,
@@ -51,7 +24,6 @@ mod builder;
 mod client;
 mod credential;
 
-/// [`CredentialProvider`] for [`MicrosoftAzure`]
 pub type AzureCredentialProvider = Arc<dyn CredentialProvider<Credential = AzureCredential>>;
 use crate::azure::client::AzureClient;
 use crate::client::parts::Parts;
@@ -61,33 +33,20 @@ pub use credential::AzureCredential;
 
 const STORE: &str = "MicrosoftAzure";
 
-/// Interface for [Microsoft Azure Blob Storage](https://azure.microsoft.com/en-us/services/storage/blobs/).
 #[derive(Debug)]
 pub struct MicrosoftAzure {
     client: Arc<AzureClient>,
 }
 
 impl MicrosoftAzure {
-    /// Returns the [`AzureCredentialProvider`] used by [`MicrosoftAzure`]
-    pub fn credentials(&self) -> &AzureCredentialProvider {
-        &self.client.config().credentials
-    }
+    
+    pub fn credentials(&self) -> &AzureCredentialProvider { panic!("STUB: not implemented") }
 
-    /// Create a full URL to the resource specified by `path` with this instance's configuration.
-    fn path_url(&self, path: &Path) -> Url {
-        self.client.config().path_url(path)
-    }
+    fn path_url(&self, path: &Path) -> Url { panic!("STUB: not implemented") }
 }
 
 impl std::fmt::Display for MicrosoftAzure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "MicrosoftAzure {{ account: {}, container: {} }}",
-            self.client.config().account,
-            self.client.config().container
-        )
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -97,169 +56,47 @@ impl ObjectStore for MicrosoftAzure {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        self.client.put_blob(location, payload, opts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        Ok(Box::new(AzureMultiPartUpload {
-            part_idx: 0,
-            opts,
-            state: Arc::new(UploadState {
-                client: Arc::clone(&self.client),
-                location: location.clone(),
-                parts: Default::default(),
-            }),
-        }))
-    }
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        self.client.get_opts(location, options).await
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.client.list(prefix)
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        if self.client.config().is_emulator {
-            // Azurite doesn't support the startFrom query parameter,
-            // fall back to client-side filtering
-            //
-            // See https://github.com/Azure/Azurite/issues/2619#issuecomment-3660701055
-            let offset = offset.clone();
-            self.list(prefix)
-                .try_filter(move |f| futures_util::future::ready(f.location > offset))
-                .boxed()
-        } else {
-            self.client.list_with_offset(prefix, offset)
-        }
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let client = Arc::clone(&self.client);
-        locations
-            .try_chunks(256)
-            .map(move |locations| {
-                let client = Arc::clone(&client);
-                async move {
-                    // Early return the error. We ignore the paths that have already been
-                    // collected into the chunk.
-                    let locations = locations.map_err(|e| e.1)?;
-                    client
-                        .bulk_delete_request(locations)
-                        .await
-                        .map(futures_util::stream::iter)
-                }
-            })
-            .buffered(20)
-            .try_flatten()
-            .boxed()
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        self.client.list_with_delimiter(prefix).await
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let CopyOptions {
-            mode,
-            extensions: _,
-        } = options;
-
-        match mode {
-            CopyMode::Overwrite => self.client.copy_request(from, to, true).await,
-            CopyMode::Create => self.client.copy_request(from, to, false).await,
-        }
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl Signer for MicrosoftAzure {
-    /// Create a URL containing the relevant [Service SAS] query parameters that authorize a request
-    /// via `method` to the resource at `path` valid for the duration specified in `expires_in`.
-    ///
-    /// [Service SAS]: https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas
-    ///
-    /// # Example
-    ///
-    /// This example returns a URL that will enable a user to upload a file to
-    /// "some-folder/some-file.txt" in the next hour.
-    ///
-    /// ```
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// # use object_store::{azure::MicrosoftAzureBuilder, path::Path, signer::Signer};
-    /// # use http::Method;
-    /// # use std::time::Duration;
-    /// #
-    /// let azure = MicrosoftAzureBuilder::new()
-    ///     .with_account("my-account")
-    ///     .with_access_key("my-access-key")
-    ///     .with_container_name("my-container")
-    ///     .build()?;
-    ///
-    /// let url = azure.signed_url(
-    ///     Method::PUT,
-    ///     &Path::from("some-folder/some-file.txt"),
-    ///     Duration::from_secs(60 * 60)
-    /// ).await?;
-    /// #     Ok(())
-    /// # }
-    /// ```
-    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
-        if self.client.config().encryption_headers.is_enabled() {
-            return Err(crate::Error::NotSupported {
-                source: "Azure signed URLs cannot be used with customer-provided keys because CPK values must be supplied as request headers".into(),
-            });
-        }
-
-        let crypto = crypto_provider(self.client.crypto())?;
-        let mut url = self.path_url(path);
-        let signer = self.client.signer(expires_in).await?;
-        signer.sign(crypto, &method, &mut url)?;
-        Ok(url)
-    }
+    
+    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> { panic!("STUB: not implemented") }
 
     async fn signed_urls(
         &self,
         method: Method,
         paths: &[Path],
         expires_in: Duration,
-    ) -> Result<Vec<Url>> {
-        if self.client.config().encryption_headers.is_enabled() {
-            return Err(crate::Error::NotSupported {
-                source: "Azure signed URLs cannot be used with customer-provided keys because CPK values must be supplied as request headers".into(),
-            });
-        }
-
-        let crypto = crypto_provider(self.client.crypto())?;
-        let mut urls = Vec::with_capacity(paths.len());
-        let signer = self.client.signer(expires_in).await?;
-        for path in paths {
-            let mut url = self.path_url(path);
-            signer.sign(crypto, &method, &mut url)?;
-            urls.push(url);
-        }
-        Ok(urls)
-    }
+    ) -> Result<Vec<Url>> { panic!("STUB: not implemented") }
 }
 
-/// Relevant docs: <https://azure.github.io/Storage/docs/application-and-user-data/basics/azure-blob-storage-upload-apis/>
-/// In Azure Blob Store, parts are "blocks"
-/// put_multipart_part -> PUT block
-/// complete -> PUT block list
-/// abort -> No equivalent; blocks are simply dropped after 7 days
 #[derive(Debug)]
 struct AzureMultiPartUpload {
     part_idx: usize,
@@ -276,110 +113,23 @@ struct UploadState {
 
 #[async_trait]
 impl MultipartUpload for AzureMultiPartUpload {
-    fn put_part(&mut self, data: PutPayload) -> UploadPart {
-        let idx = self.part_idx;
-        self.part_idx += 1;
-        let state = Arc::clone(&self.state);
-        Box::pin(async move {
-            let part = state.client.put_block(&state.location, idx, data).await?;
-            state.parts.put(idx, part);
-            Ok(())
-        })
-    }
+    fn put_part(&mut self, data: PutPayload) -> UploadPart { panic!("STUB: not implemented") }
 
-    async fn complete(&mut self) -> Result<PutResult> {
-        let parts = self.state.parts.finish(self.part_idx)?;
+    async fn complete(&mut self) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-        self.state
-            .client
-            .put_block_list(&self.state.location, parts, std::mem::take(&mut self.opts))
-            .await
-    }
-
-    async fn abort(&mut self) -> Result<()> {
-        // Nothing to do
-        Ok(())
-    }
+    async fn abort(&mut self) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl MultipartStore for MicrosoftAzure {
-    /// Create a new multipart upload, returning its [`MultipartId`].
-    ///
-    /// This is the low-level [`MultipartStore`] API, which gives direct control
-    /// over individual parts. See [`ObjectStoreExt::put_multipart`] for a
-    /// higher-level API that handles parts automatically.
-    ///
-    /// # Example
-    ///
-    /// Create a multipart upload, upload two parts, and finalize it by calling
-    /// [`complete_multipart`]:
-    ///
-    /// ```no_run
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// # use object_store::{azure::MicrosoftAzureBuilder, multipart::MultipartStore, path::Path, PutPayload};
-    /// #
-    /// let azure = MicrosoftAzureBuilder::new()
-    ///     .with_account("my-account")
-    ///     .with_container_name("my-container")
-    ///     .with_access_key("my-access-key")
-    ///     .build()?;
-    ///
-    /// let path = Path::from("data/large_file");
-    ///
-    /// // Start the upload, obtaining an id used to reference it in later calls
-    /// let id = azure.create_multipart(&path).await?;
-    ///
-    /// // Upload the individual parts. Azure stores each part as a block.
-    /// let part0 = azure
-    ///     .put_part(&path, &id, 0, PutPayload::from("the first part"))
-    ///     .await?;
-    /// let part1 = azure
-    ///     .put_part(&path, &id, 1, PutPayload::from("the final part"))
-    ///     .await?;
-    ///
-    /// // Finalize the upload. The parts must be provided in `part_idx` order.
-    /// azure.complete_multipart(&path, &id, vec![part0, part1]).await?;
-    /// #     Ok(())
-    /// # }
-    /// ```
-    ///
-    /// Azure stores each part as a block, so a single blob may contain at most
-    /// 50,000 parts, each up to 4,000 MiB. Parts may be uploaded concurrently and
-    /// in any order, provided each is given the correct `part_idx`. See
-    /// [Azure block blob limits] for the full set of size and count constraints.
-    ///
-    /// Azure has no way to explicitly discard uploaded blocks, so
-    /// [`abort_multipart`] is a no-op: any uncommitted blocks are automatically
-    /// garbage collected roughly one week after the last write.
-    ///
-    /// [`ObjectStoreExt::put_multipart`]: crate::ObjectStoreExt::put_multipart
-    /// [`complete_multipart`]: MultipartStore::complete_multipart
-    /// [`abort_multipart`]: MultipartStore::abort_multipart
-    /// [Azure block blob limits]: https://learn.microsoft.com/en-us/rest/api/storageservices/put-block
-    async fn create_multipart(&self, _: &Path) -> Result<MultipartId> {
-        Ok(String::new())
-    }
+    
+    async fn create_multipart(&self, _: &Path) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn create_multipart_opts(
         &self,
         path: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<MultipartId> {
-        let PutMultipartOptions {
-            tags,
-            attributes,
-            extensions: _,
-        } = opts;
-
-        if !tags.is_empty() || !attributes.is_empty() {
-            return Err(Error::NotSupported {
-                source: "`create_multipart_opts` with non-default options is not supported by MicrosoftAzure".into(),
-            });
-        }
-
-        self.create_multipart(path).await
-    }
+    ) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn put_part(
         &self,
@@ -387,26 +137,16 @@ impl MultipartStore for MicrosoftAzure {
         _: &MultipartId,
         part_idx: usize,
         data: PutPayload,
-    ) -> Result<PartId> {
-        self.client.put_block(path, part_idx, data).await
-    }
+    ) -> Result<PartId> { panic!("STUB: not implemented") }
 
     async fn complete_multipart(
         &self,
         path: &Path,
         _: &MultipartId,
         parts: Vec<PartId>,
-    ) -> Result<PutResult> {
-        self.client
-            .put_block_list(path, parts, Default::default())
-            .await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-    async fn abort_multipart(&self, _: &Path, _: &MultipartId) -> Result<()> {
-        // There is no way to drop blocks that have been uploaded. Instead, they simply
-        // expire in 7 days.
-        Ok(())
-    }
+    async fn abort_multipart(&self, _: &Path, _: &MultipartId) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -415,9 +155,7 @@ impl PaginatedListStore for MicrosoftAzure {
         &self,
         prefix: Option<&str>,
         opts: PaginatedListOptions,
-    ) -> Result<PaginatedListResult> {
-        self.client.list_request(prefix, opts).await
-    }
+    ) -> Result<PaginatedListResult> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -456,8 +194,7 @@ mod tests {
     #[tokio::test]
     async fn azure_blob_test() {
         maybe_skip_integration!();
-        // tag the extensions of every HTTP response with a marker,
-        // allowing response_extensions to verify their propagation
+        
         let integration = MicrosoftAzureBuilder::from_env()
             .with_http_connector(MarkerHttpConnector::default())
             .build()
@@ -493,7 +230,6 @@ mod tests {
         )
         .await;
 
-        // Azurite doesn't support attributes properly
         if !integration.client.config().is_emulator {
             put_get_attributes(&integration).await;
         }
@@ -510,14 +246,12 @@ mod tests {
 
         let path = match parsed.scheme() {
             "abfss" | "abfs" => {
-                // abfss://<container>@<host>/<path...>
-                // container is in username, entire path is the object path
+                
                 let segments: Vec<&str> = parsed.path_segments().unwrap().collect();
                 Path::from(segments.join("/"))
             }
             _ => {
-                // https://<host>/<container>/<path...>
-                // first segment is container, rest is the object path
+                
                 let segments: Vec<&str> = parsed.path_segments().unwrap().collect();
                 Path::from(segments[1..].join("/"))
             }
@@ -540,7 +274,6 @@ mod tests {
         store.delete(&path).await.unwrap();
     }
 
-    // Azurite doesn't support CPK (just ignores it)
     #[ignore = "Used for manual testing against a real storage account."]
     #[tokio::test]
     async fn azure_blob_cpk_test() {

@@ -1,21 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
-
-//! An object store that limits the maximum concurrency of the wrapped implementation
 
 use crate::{
     BoxStream, CopyOptions, GetOptions, GetResult, GetResultPayload, ListResult, MultipartUpload,
@@ -31,18 +13,6 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// Store wrapper that wraps an inner store and limits the maximum number of concurrent
-/// object store operations. Where each call to an [`ObjectStore`] member function is
-/// considered a single operation, even if it may result in more than one network call
-///
-/// ```
-/// # use object_store::memory::InMemory;
-/// # use object_store::limit::LimitStore;
-///
-/// // Create an in-memory `ObjectStore` limited to 20 concurrent requests
-/// let store = LimitStore::new(InMemory::new(), 20);
-/// ```
-///
 #[derive(Debug)]
 pub struct LimitStore<T: ObjectStore> {
     inner: Arc<T>,
@@ -51,22 +21,12 @@ pub struct LimitStore<T: ObjectStore> {
 }
 
 impl<T: ObjectStore> LimitStore<T> {
-    /// Create new limit store that will limit the maximum
-    /// number of outstanding concurrent requests to
-    /// `max_requests`
-    pub fn new(inner: T, max_requests: usize) -> Self {
-        Self {
-            inner: Arc::new(inner),
-            max_requests,
-            semaphore: Arc::new(Semaphore::new(max_requests)),
-        }
-    }
+    
+    pub fn new(inner: T, max_requests: usize) -> Self { panic!("STUB: not implemented") }
 }
 
 impl<T: ObjectStore> std::fmt::Display for LimitStore<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "LimitStore({}, {})", self.max_requests, self.inner)
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -77,105 +37,40 @@ impl<T: ObjectStore> ObjectStore for LimitStore<T> {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.inner.put_opts(location, payload, opts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        let upload = self.inner.put_multipart_opts(location, opts).await?;
-        Ok(Box::new(LimitUpload {
-            semaphore: Arc::clone(&self.semaphore),
-            upload,
-        }))
-    }
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        let permit = Arc::clone(&self.semaphore).acquire_owned().await.unwrap();
-        let r = self.inner.get_opts(location, options).await?;
-        Ok(permit_get_result(r, permit))
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
-    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.inner.get_ranges(location, ranges).await
-    }
+    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let inner = Arc::clone(&self.inner);
-        let fut = Arc::clone(&self.semaphore)
-            .acquire_owned()
-            .map(move |permit| {
-                let s = inner.delete_stream(locations);
-                PermitWrapper::new(s, permit.unwrap())
-            });
-        fut.into_stream().flatten().boxed()
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        let prefix = prefix.cloned();
-        let inner = Arc::clone(&self.inner);
-        let fut = Arc::clone(&self.semaphore)
-            .acquire_owned()
-            .map(move |permit| {
-                let s = inner.list(prefix.as_ref());
-                PermitWrapper::new(s, permit.unwrap())
-            });
-        fut.into_stream().flatten().boxed()
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        let prefix = prefix.cloned();
-        let offset = offset.clone();
-        let inner = Arc::clone(&self.inner);
-        let fut = Arc::clone(&self.semaphore)
-            .acquire_owned()
-            .map(move |permit| {
-                let s = inner.list_with_offset(prefix.as_ref(), &offset);
-                PermitWrapper::new(s, permit.unwrap())
-            });
-        fut.into_stream().flatten().boxed()
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.inner.list_with_delimiter(prefix).await
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.inner.copy_opts(from, to, options).await
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 
-    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.inner.rename_opts(from, to, options).await
-    }
+    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
-fn permit_get_result(r: GetResult, permit: OwnedSemaphorePermit) -> GetResult {
-    let payload = match r.payload {
-        #[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
-        v @ GetResultPayload::File(_, _) => v,
-        GetResultPayload::Stream(s) => {
-            GetResultPayload::Stream(PermitWrapper::new(s, permit).boxed())
-        }
-    };
-    GetResult { payload, ..r }
-}
+fn permit_get_result(r: GetResult, permit: OwnedSemaphorePermit) -> GetResult { panic!("STUB: not implemented") }
 
-/// Combines an [`OwnedSemaphorePermit`] with some other type
 struct PermitWrapper<T> {
     inner: T,
     #[allow(dead_code)]
@@ -183,24 +78,17 @@ struct PermitWrapper<T> {
 }
 
 impl<T> PermitWrapper<T> {
-    fn new(inner: T, permit: OwnedSemaphorePermit) -> Self {
-        Self { inner, permit }
-    }
+    fn new(inner: T, permit: OwnedSemaphorePermit) -> Self { panic!("STUB: not implemented") }
 }
 
 impl<T: Stream + Unpin> Stream for PermitWrapper<T> {
     type Item = T::Item;
 
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        Pin::new(&mut self.inner).poll_next(cx)
-    }
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> { panic!("STUB: not implemented") }
 
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.inner.size_hint()
-    }
+    fn size_hint(&self) -> (usize, Option<usize>) { panic!("STUB: not implemented") }
 }
 
-/// An [`MultipartUpload`] wrapper that limits the maximum number of concurrent requests
 #[derive(Debug)]
 pub struct LimitUpload {
     upload: Box<dyn MultipartUpload>,
@@ -208,35 +96,17 @@ pub struct LimitUpload {
 }
 
 impl LimitUpload {
-    /// Create a new [`LimitUpload`] limiting `upload` to `max_concurrency` concurrent requests
-    pub fn new(upload: Box<dyn MultipartUpload>, max_concurrency: usize) -> Self {
-        Self {
-            upload,
-            semaphore: Arc::new(Semaphore::new(max_concurrency)),
-        }
-    }
+    
+    pub fn new(upload: Box<dyn MultipartUpload>, max_concurrency: usize) -> Self { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl MultipartUpload for LimitUpload {
-    fn put_part(&mut self, data: PutPayload) -> UploadPart {
-        let upload = self.upload.put_part(data);
-        let s = Arc::clone(&self.semaphore);
-        Box::pin(async move {
-            let _permit = s.acquire().await.unwrap();
-            upload.await
-        })
-    }
+    fn put_part(&mut self, data: PutPayload) -> UploadPart { panic!("STUB: not implemented") }
 
-    async fn complete(&mut self) -> Result<PutResult> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.upload.complete().await
-    }
+    async fn complete(&mut self) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-    async fn abort(&mut self) -> Result<()> {
-        let _permit = self.semaphore.acquire().await.unwrap();
-        self.upload.abort().await
-    }
+    async fn abort(&mut self) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -266,20 +136,17 @@ mod tests {
         let mut streams = Vec::with_capacity(max_requests);
         for _ in 0..max_requests {
             let mut stream = integration.list(None).peekable();
-            Pin::new(&mut stream).peek().await; // Ensure semaphore is acquired
+            Pin::new(&mut stream).peek().await; 
             streams.push(stream);
         }
 
         let t = Duration::from_millis(20);
 
-        // Expect to not be able to make another request
         let fut = integration.list(None).collect::<Vec<_>>();
         assert!(timeout(t, fut).await.is_err());
 
-        // Drop one of the streams
         streams.pop();
 
-        // Can now make another request
         integration.list(None).collect::<Vec<_>>().await;
     }
 }

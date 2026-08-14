@@ -1,19 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
 use crate::client::header::{HeaderConfig, get_etag, header_meta};
 use crate::client::retry::RetryContext;
@@ -38,12 +22,10 @@ use std::ops::Range;
 use std::sync::Arc;
 use tracing::info;
 
-/// A client that can perform a get request
 #[async_trait]
 pub(crate) trait GetClient: Send + Sync + 'static {
     const STORE: &'static str;
 
-    /// Configure the [`HeaderConfig`] for this client
     const HEADER_CONFIG: HeaderConfig;
 
     fn retry_config(&self) -> &RetryConfig;
@@ -56,7 +38,6 @@ pub(crate) trait GetClient: Send + Sync + 'static {
     ) -> Result<HttpResponse>;
 }
 
-/// Extension trait for [`GetClient`] that adds common retrieval functionality
 #[async_trait]
 pub(crate) trait GetClientExt {
     async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult>;
@@ -64,47 +45,21 @@ pub(crate) trait GetClientExt {
 
 #[async_trait]
 impl<T: GetClient> GetClientExt for Arc<T> {
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        let ctx = GetContext {
-            location: location.clone(),
-            options,
-            client: Self::clone(self),
-            retry_ctx: RetryContext::new(self.retry_config()),
-        };
-
-        ctx.get_result().await
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 }
 
 struct ContentRange {
-    /// The range of the object returned
+    
     range: Range<u64>,
-    /// The total size of the object being requested
+    
     size: u64,
 }
 
 impl ContentRange {
-    /// Parse a content range of the form `bytes <range-start>-<range-end>/<size>`
-    ///
-    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range>
-    fn from_str(s: &str) -> Option<Self> {
-        let rem = s.trim().strip_prefix("bytes ")?;
-        let (range, size) = rem.split_once('/')?;
-        let size = size.parse().ok()?;
-
-        let (start_s, end_s) = range.split_once('-')?;
-
-        let start = start_s.parse().ok()?;
-        let end: u64 = end_s.parse().ok()?;
-
-        Some(Self {
-            size,
-            range: start..end + 1,
-        })
-    }
+    
+    fn from_str(s: &str) -> Option<Self> { panic!("STUB: not implemented") }
 }
 
-/// A specialized `Error` for get-related errors
 #[derive(Debug, thiserror::Error)]
 enum GetResultError {
     #[error(transparent)]
@@ -156,7 +111,6 @@ enum GetResultError {
     },
 }
 
-/// Retry context for a streaming get request
 struct GetContext<T: GetClient> {
     client: Arc<T>,
     location: Path,
@@ -165,144 +119,16 @@ struct GetContext<T: GetClient> {
 }
 
 impl<T: GetClient> GetContext<T> {
-    async fn get_result(mut self) -> Result<GetResult> {
-        if let Some(r) = &self.options.range {
-            r.is_valid().map_err(Self::err)?;
-        }
-
-        let request = self
-            .client
-            .get_request(&mut self.retry_ctx, &self.location, self.options.clone())
-            .await?;
-
-        let (parts, body) = request.into_parts();
-        let (range, meta) = get_range_meta(
-            T::HEADER_CONFIG,
-            &self.location,
-            self.options.range.as_ref(),
-            &parts,
-        )
-        .map_err(Self::err)?;
-
-        let attributes = get_attributes(T::HEADER_CONFIG, &parts.headers).map_err(Self::err)?;
-        let stream = self.retry_stream(body, meta.e_tag.clone(), range.clone());
-
-        Ok(GetResult {
-            payload: GetResultPayload::Stream(stream),
-            meta,
-            range,
-            attributes,
-            extensions: parts.extensions,
-        })
-    }
+    async fn get_result(mut self) -> Result<GetResult> { panic!("STUB: not implemented") }
 
     fn retry_stream(
         self,
         body: HttpResponseBody,
         etag: Option<String>,
         range: Range<u64>,
-    ) -> BoxStream<'static, Result<Bytes>> {
-        futures_util::stream::try_unfold(
-            (self, body, etag, range),
-            |(mut ctx, mut body, etag, mut range)| async move {
-                while let Some(ret) = body.frame().await {
-                    match (ret, &etag) {
-                        (Ok(frame), _) => match frame.into_data() {
-                            Ok(bytes) => {
-                                range.start += bytes.len() as u64;
-                                return Ok(Some((bytes, (ctx, body, etag, range))));
-                            }
-                            Err(_) => continue, // Isn't data frame
-                        },
-                        // Retry all response body errors
-                        (Err(e), Some(etag)) if !ctx.retry_ctx.exhausted() => {
-                            let sleep = ctx.retry_ctx.backoff();
-                            info!(
-                                "Encountered error while reading response body: {}. Retrying in {}s",
-                                e,
-                                sleep.as_secs_f32()
-                            );
+    ) -> BoxStream<'static, Result<Bytes>> { panic!("STUB: not implemented") }
 
-                            tokio::time::sleep(sleep).await;
-
-                            let options = GetOptions {
-                                range: Some(GetRange::Bounded(range.clone())),
-                                ..ctx.options.clone()
-                            };
-
-                            // Note: this will potentially retry internally if applicable
-                            let request = ctx
-                                .client
-                                .get_request(&mut ctx.retry_ctx, &ctx.location, options)
-                                .await
-                                .map_err(Self::err)?;
-
-                            let (parts, retry_body) = request.into_parts();
-                            let retry_etag = get_etag(&parts.headers).map_err(Self::err)?;
-
-                            if etag != &retry_etag {
-                                // Return the original error
-                                return Err(Self::err(e));
-                            }
-
-                            // Validate the Content-Range of the retry response
-                            let content_range =
-                                parse_range(&parts.headers).map_err(Self::err)?;
-                            let actual = content_range.range;
-
-                            // Exact match — use body as-is
-                            if actual == range {
-                                body = retry_body;
-                            } else if actual.start <= range.start && actual.end >= range.end
-                            {
-                                // Received range is a superset for requested content,
-                                // skip leading bytes to align to the needed offset.
-                                let skip = (range.start - actual.start) as usize;
-                                let mut skipped = 0;
-                                let mut retry_body = retry_body;
-                                while skipped < skip {
-                                    let frame = retry_body.frame().await
-                                        .ok_or_else(|| Self::err(GetResultError::UnexpectedRange {
-                                            expected: range.clone(), actual: actual.clone(),
-                                        }))?
-                                        .map_err(Self::err)?;
-                                    let Some(bytes) = frame.into_data().ok() else { continue };
-                                    let remaining = skip - skipped;
-                                    if bytes.len() <= remaining {
-                                        skipped += bytes.len();
-                                    } else {
-                                        let keep = bytes.slice(remaining..);
-                                        range.start += keep.len() as u64;
-                                        body = retry_body;
-                                        let etag = Some(etag.clone());
-                                        return Ok(Some((keep, (ctx, body, etag, range))));
-                                    }
-                                }
-                                body = retry_body;
-                            } else {
-                                return Err(Self::err(
-                                    GetResultError::UnexpectedRange {
-                                        expected: range,
-                                        actual,
-                                    },
-                                ));
-                            }
-                        }
-                        (Err(e), _) => return Err(Self::err(e)),
-                    }
-                }
-                Ok(None)
-            },
-        )
-            .boxed()
-    }
-
-    fn err<E: std::error::Error + Send + Sync + 'static>(e: E) -> crate::Error {
-        crate::Error::Generic {
-            store: T::STORE,
-            source: Box::new(e),
-        }
-    }
+    fn err<E: std::error::Error + Send + Sync + 'static>(e: E) -> crate::Error { panic!("STUB: not implemented") }
 }
 
 fn get_range_meta(
@@ -310,106 +136,14 @@ fn get_range_meta(
     location: &Path,
     range: Option<&GetRange>,
     response: &http::response::Parts,
-) -> Result<(Range<u64>, ObjectMeta), GetResultError> {
-    let mut meta = header_meta(location, &response.headers, cfg)?;
-    let range = if let Some(expected) = range {
-        if response.status != StatusCode::PARTIAL_CONTENT {
-            return Err(GetResultError::NotPartial);
-        }
+) -> Result<(Range<u64>, ObjectMeta), GetResultError> { panic!("STUB: not implemented") }
 
-        let value = parse_range(&response.headers)?;
-        let actual = value.range;
+fn parse_range(headers: &http::HeaderMap) -> Result<ContentRange, GetResultError> { panic!("STUB: not implemented") }
 
-        // Update size to reflect the full size of the object (#5272)
-        meta.size = value.size;
-
-        let expected = expected.as_range(meta.size)?;
-        if actual != expected {
-            return Err(GetResultError::UnexpectedRange { expected, actual });
-        }
-
-        actual
-    } else {
-        0..meta.size
-    };
-
-    Ok((range, meta))
-}
-
-/// Extracts the [CONTENT_RANGE] header
-fn parse_range(headers: &http::HeaderMap) -> Result<ContentRange, GetResultError> {
-    let val = headers
-        .get(CONTENT_RANGE)
-        .ok_or(GetResultError::NoContentRange)?;
-
-    let value = val
-        .to_str()
-        .map_err(|source| GetResultError::InvalidContentRange { source })?;
-
-    ContentRange::from_str(value).ok_or_else(|| {
-        let value = value.into();
-        GetResultError::ParseContentRange { value }
-    })
-}
-
-/// Extracts [`Attributes`] from the response headers
 fn get_attributes(
     cfg: HeaderConfig,
     headers: &http::HeaderMap,
-) -> Result<Attributes, GetResultError> {
-    macro_rules! parse_attributes {
-        ($headers:expr, $(($header:expr, $attr:expr, $map_err:expr)),*) => {{
-            let mut attributes = Attributes::new();
-            $(
-            if let Some(x) = $headers.get($header) {
-                let x = x.to_str().map_err($map_err)?;
-                attributes.insert($attr, x.to_string().into());
-            }
-            )*
-            attributes
-        }}
-    }
-
-    let mut attributes = parse_attributes!(
-        headers,
-        (CACHE_CONTROL, Attribute::CacheControl, |source| {
-            GetResultError::InvalidCacheControl { source }
-        }),
-        (
-            CONTENT_DISPOSITION,
-            Attribute::ContentDisposition,
-            |source| GetResultError::InvalidContentDisposition { source }
-        ),
-        (CONTENT_ENCODING, Attribute::ContentEncoding, |source| {
-            GetResultError::InvalidContentEncoding { source }
-        }),
-        (CONTENT_LANGUAGE, Attribute::ContentLanguage, |source| {
-            GetResultError::InvalidContentLanguage { source }
-        }),
-        (CONTENT_TYPE, Attribute::ContentType, |source| {
-            GetResultError::InvalidContentType { source }
-        })
-    );
-
-    // Add attributes that match the user-defined metadata prefix (e.g. x-amz-meta-)
-    if let Some(prefix) = cfg.user_defined_metadata_prefix {
-        for (key, val) in headers {
-            if let Some(suffix) = key.as_str().strip_prefix(prefix) {
-                if let Ok(val_str) = val.to_str() {
-                    attributes.insert(
-                        Attribute::Metadata(suffix.to_string().into()),
-                        val_str.to_string().into(),
-                    );
-                } else {
-                    return Err(GetResultError::InvalidMetadata {
-                        key: key.to_string(),
-                    });
-                }
-            }
-        }
-    }
-    Ok(attributes)
-}
+) -> Result<Attributes, GetResultError> { panic!("STUB: not implemented") }
 
 #[cfg(test)]
 mod tests {
@@ -543,9 +277,6 @@ mod http_tests {
     #[error("ChunkedErr")]
     struct ChunkedErr {}
 
-    /// A Body from a list of results
-    ///
-    /// Sleeps between each frame to avoid the HTTP Server coalescing the frames
     struct Chunked {
         chunks: std::vec::IntoIter<Result<Bytes, ()>>,
         sleep: Option<Pin<Box<tokio::time::Sleep>>>,
@@ -610,7 +341,6 @@ mod http_tests {
 
         let path = Path::from("test");
 
-        // Test basic
         let resp = Response::builder()
             .header(CONTENT_LENGTH, 11)
             .header(ETAG, "123")
@@ -622,7 +352,6 @@ mod http_tests {
         let b = store.get(&path).await.unwrap().bytes().await.unwrap();
         assert_eq!(b.as_ref(), b"Hello World");
 
-        // Test basic with range
         let resp = Response::builder()
             .status(StatusCode::PARTIAL_CONTENT)
             .header(CONTENT_LENGTH, 4)
@@ -636,15 +365,13 @@ mod http_tests {
         let b = store.get_range(&path, 1..5).await.unwrap();
         assert_eq!(b.as_ref(), b"ello");
 
-        // NOTE: if debug_assertions is true, hyper panics with response content length header
-        // value does not match the length of response body.
         if !cfg!(debug_assertions) {
-            // Test retry if a response body is incomplete.
+            
             mock.push(
                 Response::builder()
                     .header(CONTENT_LENGTH, 12)
                     .header(ETAG, "123")
-                    // connection: close disables keep alive
+                    
                     .header(CONNECTION, "close")
                     .body("Hello".to_string())
                     .unwrap(),
@@ -668,7 +395,6 @@ mod http_tests {
             let ret = store.get(&path).await.unwrap().bytes().await.unwrap();
             assert_eq!(ret.as_ref(), b"Hello World!");
 
-            // Test retry if a get range response body is incomplete.
             mock.push(
                 Response::builder()
                     .status(StatusCode::PARTIAL_CONTENT)
@@ -699,7 +425,6 @@ mod http_tests {
             assert_eq!(ret.as_ref(), b"World");
         }
 
-        // Should retry with range
         mock.push(
             Response::builder()
                 .header(CONTENT_LENGTH, 10)
@@ -729,7 +454,6 @@ mod http_tests {
         let ret = store.get(&path).await.unwrap().bytes().await.unwrap();
         assert_eq!(ret.as_ref(), b"banana123");
 
-        // Should retry multiple times
         mock.push(
             Response::builder()
                 .header(CONTENT_LENGTH, 20)
@@ -785,7 +509,6 @@ mod http_tests {
         let ret = store.get(&path).await.unwrap().bytes().await.unwrap();
         assert_eq!(ret.as_ref(), b"hellobaz123456789012");
 
-        // Should abort if etag doesn't match
         mock.push(
             Response::builder()
                 .header(CONTENT_LENGTH, 12)

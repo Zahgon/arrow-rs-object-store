@@ -1,21 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
-//! An object store implementation for a local filesystem
 use std::fs::{File, Metadata, OpenOptions, metadata, symlink_metadata};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
@@ -46,7 +29,6 @@ use crate::{
 };
 use crate::{CopyMode, CopyOptions, RenameOptions, RenameTargetMode};
 
-/// A specialized `Error` for filesystem object store-related errors
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
     #[error("Unable to walk dir: {}", source)]
@@ -122,127 +104,23 @@ pub(crate) enum Error {
 }
 
 impl From<Error> for super::Error {
-    fn from(source: Error) -> Self {
-        match source {
-            Error::NotFound { path, source } => Self::NotFound {
-                path: path.to_string_lossy().to_string(),
-                source: source.into(),
-            },
-            Error::AlreadyExists { path, source } => Self::AlreadyExists {
-                path,
-                source: source.into(),
-            },
-            _ => Self::Generic {
-                store: "LocalFileSystem",
-                source: Box::new(source),
-            },
-        }
-    }
+    fn from(source: Error) -> Self { panic!("STUB: not implemented") }
 }
 
-/// Explicitly close a file, checking for errors that would be silently ignored by Rust's `File::drop()`.
-///
-/// On network filesystems (e.g. NFS), `close()` can fail and indicate data loss.
-fn close_file(file: File) -> std::result::Result<(), io::Error> {
-    #[cfg(target_family = "unix")]
-    {
-        use std::os::fd::IntoRawFd;
-
-        close_fd(file.into_raw_fd())
-    }
-    #[cfg(target_family = "windows")]
-    {
-        use std::os::windows::io::IntoRawHandle;
-
-        close_handle(file.into_raw_handle())
-    }
-    #[cfg(not(any(target_family = "unix", target_family = "windows")))]
-    {
-        drop(file);
-        Ok(())
-    }
-}
+fn close_file(file: File) -> std::result::Result<(), io::Error> { panic!("STUB: not implemented") }
 
 #[cfg(target_family = "unix")]
-fn close_fd(fd: std::os::fd::RawFd) -> std::result::Result<(), io::Error> {
-    nix::unistd::close(fd).map_err(|e| e.into())
-}
+fn close_fd(fd: std::os::fd::RawFd) -> std::result::Result<(), io::Error> { panic!("STUB: not implemented") }
 
 #[cfg(target_family = "windows")]
-fn close_handle(handle: std::os::windows::io::RawHandle) -> std::result::Result<(), io::Error> {
-    // SAFETY: `handle` must be an owned handle, except when testing invalid handle errors.
-    match unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) } {
-        0 => Err(io::Error::last_os_error()),
-        _ => Ok(()),
-    }
-}
+fn close_handle(handle: std::os::windows::io::RawHandle) -> std::result::Result<(), io::Error> { panic!("STUB: not implemented") }
 
-/// Local filesystem storage providing an [`ObjectStore`] interface to files on
-/// local disk. Can optionally be created with a directory prefix
-///
-/// # Path Semantics
-///
-/// This implementation follows the [file URI] scheme outlined in [RFC 3986]. In
-/// particular paths are delimited by `/`
-///
-/// [file URI]: https://en.wikipedia.org/wiki/File_URI_scheme
-/// [RFC 3986]: https://www.rfc-editor.org/rfc/rfc3986
-///
-/// # Path Semantics
-///
-/// [`LocalFileSystem`] will expose the path semantics of the underlying filesystem, which may
-/// have additional restrictions beyond those enforced by [`Path`].
-///
-/// For example:
-///
-/// * Windows forbids certain filenames, e.g. `COM0`,
-/// * Windows forbids folders with trailing `.`
-/// * Windows forbids certain ASCII characters, e.g. `<` or `|`
-/// * OS X forbids filenames containing `:`
-/// * Leading `-` are discouraged on Unix systems where they may be interpreted as CLI flags
-/// * Filesystems may have restrictions on the maximum path or path segment length
-/// * Filesystem support for non-ASCII characters is inconsistent
-///
-/// Additionally some filesystems, such as NTFS, are case-insensitive, whilst others like
-/// FAT don't preserve case at all. Further some filesystems support non-unicode character
-/// sequences, such as unpaired UTF-16 surrogates, and [`LocalFileSystem`] will error on
-/// encountering such sequences.
-///
-/// Finally, filenames matching the regex `/.*#\d+/`, e.g. `foo.parquet#123`, are not supported
-/// by [`LocalFileSystem`] as they are used to provide atomic writes. Such files will be ignored
-/// for listing operations, and attempting to address such a file will error.
-///
-/// # Tokio Compatibility
-///
-/// Tokio discourages performing blocking IO on a tokio worker thread, however,
-/// no major operating systems have stable async file APIs. Therefore if called from
-/// a tokio context, this will use [`tokio::runtime::Handle::spawn_blocking`] to dispatch
-/// IO to a blocking thread pool, much like `tokio::fs` does under-the-hood.
-///
-/// If not called from a tokio context, this will perform IO on the current thread with
-/// no additional complexity or overheads
-///
-/// # Symlinks
-///
-/// [`LocalFileSystem`] will follow symlinks as normal, however, it is worth noting:
-///
-/// * Broken symlinks will be silently ignored by listing operations
-/// * No effort is made to prevent breaking symlinks when deleting files
-/// * Symlinks that resolve to paths outside the root **will** be followed
-/// * Mutating a file through one or more symlinks will mutate the underlying file
-/// * Deleting a path that resolves to a symlink will only delete the symlink
-///
-/// # Cross-Filesystem Copy
-///
-/// [`LocalFileSystem::copy_opts`] is implemented using [`std::fs::hard_link`], and therefore
-/// does not support copying across filesystem boundaries.
-///
 #[derive(Clone, Debug)]
 pub struct LocalFileSystem {
     config: Arc<Config>,
-    // if you want to delete empty directories when deleting files
+    
     automatic_cleanup: bool,
-    // if true, fsync written files and their parent directories after writes
+    
     fsync: bool,
 }
 
@@ -252,141 +130,36 @@ struct Config {
 }
 
 impl std::fmt::Display for LocalFileSystem {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "LocalFileSystem({})", self.config.root)
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl Default for LocalFileSystem {
-    fn default() -> Self {
-        Self::new()
-    }
+    fn default() -> Self { panic!("STUB: not implemented") }
 }
 
 impl LocalFileSystem {
-    /// Create new filesystem storage with no prefix
-    pub fn new() -> Self {
-        Self {
-            config: Arc::new(Config {
-                root: Url::parse("file:///").unwrap(),
-            }),
-            automatic_cleanup: false,
-            fsync: false,
-        }
-    }
+    
+    pub fn new() -> Self { panic!("STUB: not implemented") }
 
-    /// Create new filesystem storage with `prefix` applied to all paths
-    ///
-    /// Returns an error if the path does not exist
-    ///
-    pub fn new_with_prefix(prefix: impl AsRef<std::path::Path>) -> Result<Self> {
-        let path = std::fs::canonicalize(&prefix).map_err(|source| {
-            let path = prefix.as_ref().into();
-            Error::UnableToCanonicalize { source, path }
-        })?;
+    pub fn new_with_prefix(prefix: impl AsRef<std::path::Path>) -> Result<Self> { panic!("STUB: not implemented") }
 
-        Ok(Self {
-            config: Arc::new(Config {
-                root: absolute_path_to_url(path)?,
-            }),
-            automatic_cleanup: false,
-            fsync: false,
-        })
-    }
+    pub fn path_to_filesystem(&self, location: &Path) -> Result<PathBuf> { panic!("STUB: not implemented") }
 
-    /// Return an absolute filesystem path of the given file location
-    pub fn path_to_filesystem(&self, location: &Path) -> Result<PathBuf> {
-        self.config.path_to_filesystem(location)
-    }
+    pub fn with_automatic_cleanup(mut self, automatic_cleanup: bool) -> Self { panic!("STUB: not implemented") }
 
-    /// Enable automatic cleanup of empty directories when deleting files
-    pub fn with_automatic_cleanup(mut self, automatic_cleanup: bool) -> Self {
-        self.automatic_cleanup = automatic_cleanup;
-        self
-    }
-
-    /// Enable `fsync` after writes for durability
-    ///
-    /// When enabled, [`LocalFileSystem`] calls [`File::sync_all`] on written files and fsyncs
-    /// the affected parent directories before a write operation
-    /// ([`put_opts`](ObjectStore::put_opts), [`copy_opts`](ObjectStore::copy_opts),
-    /// [`rename_opts`](ObjectStore::rename_opts), and multipart upload completion) returns
-    /// success. This guarantees that both the file contents and the directory entries pointing
-    /// to them are durable on stable storage, matching the implicit durability contract of
-    /// remote object stores such as S3 or GCS.
-    ///
-    /// This trades write throughput for durability and is **disabled by default**.
-    ///
-    /// Note that directory fsync is only performed on Unix; on other platforms (e.g. Windows)
-    /// it is a no-op, as directories cannot be portably opened and synced.
-    pub fn with_fsync(mut self, fsync: bool) -> Self {
-        self.fsync = fsync;
-        self
-    }
+    pub fn with_fsync(mut self, fsync: bool) -> Self { panic!("STUB: not implemented") }
 }
 
 impl Config {
-    /// Return an absolute filesystem path of the given location
-    fn prefix_to_filesystem(&self, location: &Path) -> Result<PathBuf> {
-        let mut url = self.root.clone();
-        url.path_segments_mut()
-            .expect("url path")
-            // technically not necessary as Path ignores empty segments
-            // but avoids creating paths with "//" which look odd in error messages.
-            .pop_if_empty()
-            .extend(location.parts());
+    
+    fn prefix_to_filesystem(&self, location: &Path) -> Result<PathBuf> { panic!("STUB: not implemented") }
 
-        url.to_file_path()
-            .map_err(|_| Error::InvalidUrl { url }.into())
-    }
+    fn path_to_filesystem(&self, location: &Path) -> Result<PathBuf> { panic!("STUB: not implemented") }
 
-    /// Return an absolute filesystem path of the given file location
-    fn path_to_filesystem(&self, location: &Path) -> Result<PathBuf> {
-        if !is_valid_file_path(location) {
-            let path = location.as_ref().into();
-            let error = Error::InvalidPath { path };
-            return Err(error.into());
-        }
-
-        let path = self.prefix_to_filesystem(location)?;
-
-        #[cfg(target_os = "windows")]
-        let path = {
-            let path = path.to_string_lossy();
-
-            // Assume the first char is the drive letter and the next is a colon.
-            let mut out = String::new();
-            let drive = &path[..2]; // The drive letter and colon (e.g., "C:")
-            let filepath = &path[2..].replace(':', "%3A"); // Replace subsequent colons
-            out.push_str(drive);
-            out.push_str(filepath);
-            PathBuf::from(out)
-        };
-
-        Ok(path)
-    }
-
-    /// Resolves the provided absolute filesystem path to a [`Path`] prefix
-    fn filesystem_to_path(&self, location: &std::path::Path) -> Result<Path> {
-        Ok(Path::from_absolute_path_with_base(
-            location,
-            Some(&self.root),
-        )?)
-    }
+    fn filesystem_to_path(&self, location: &std::path::Path) -> Result<Path> { panic!("STUB: not implemented") }
 }
 
-fn is_valid_file_path(path: &Path) -> bool {
-    match path.filename() {
-        Some(p) => match p.split_once('#') {
-            Some((_, suffix)) if !suffix.is_empty() => {
-                // Valid if contains non-digits
-                !suffix.as_bytes().iter().all(|x| x.is_ascii_digit())
-            }
-            _ => true,
-        },
-        None => false,
-    }
-}
+fn is_valid_file_path(path: &Path) -> bool { panic!("STUB: not implemented") }
 
 #[async_trait]
 impl ObjectStore for LocalFileSystem {
@@ -395,378 +168,36 @@ impl ObjectStore for LocalFileSystem {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        if matches!(opts.mode, PutMode::Update(_)) {
-            return Err(crate::Error::NotImplemented {
-                operation: "`put_opts` with mode `PutMode::Update`".into(),
-                implementer: self.to_string(),
-            });
-        }
-
-        if !opts.attributes.is_empty() {
-            return Err(crate::Error::NotImplemented {
-                operation: "`put_opts` with `opts.attributes` specified".into(),
-                implementer: self.to_string(),
-            });
-        }
-
-        let path = self.path_to_filesystem(location)?;
-        let fsync = self.fsync;
-        maybe_spawn_blocking(move || {
-            let (mut file, staging_path) = new_staged_upload(&path, fsync)?;
-            let mut e_tag = None;
-
-            let err = match payload.iter().try_for_each(|x| file.write_all(x)) {
-                Ok(_) => {
-                    let metadata = file.metadata().map_err(|e| Error::Metadata {
-                        source: e.into(),
-                        path: path.to_string_lossy().to_string(),
-                    })?;
-                    e_tag = Some(get_etag(&metadata));
-                    // Atomically publish the staged file. When fsync is enabled the publish
-                    // helpers flush the file's contents and the destination's parent directory to
-                    // disk first, so a successful return is durable; the fsync calls are bundled
-                    // into the helpers so a file-system modification can never be left unsynced.
-                    match opts.mode {
-                        PutMode::Overwrite => {
-                            finish_staged_rename(file, &staging_path, &path, fsync).err()
-                        }
-                        PutMode::Create => {
-                            finish_staged_hard_link(file, &staging_path, &path, fsync).err()
-                        }
-                        PutMode::Update(_) => unreachable!(),
-                    }
-                }
-                Err(source) => Some(Error::UnableToCopyDataToFile { source }.into()),
-            };
-
-            if let Some(err) = err {
-                let _ = std::fs::remove_file(&staging_path); // Attempt to cleanup
-                return Err(err);
-            }
-
-            Ok(PutResult {
-                e_tag,
-                version: None,
-                extensions: Default::default(),
-            })
-        })
-        .await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        if !opts.attributes.is_empty() {
-            return Err(crate::Error::NotImplemented {
-                operation: "`put_multipart_opts` with `opts.attributes` specified".into(),
-                implementer: self.to_string(),
-            });
-        }
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-        let dest = self.path_to_filesystem(location)?;
-        let (file, src) = new_staged_upload(&dest, self.fsync)?;
-        Ok(Box::new(LocalUpload::new(src, dest, file, self.fsync)))
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        let location = location.clone();
-        let path = self.path_to_filesystem(&location)?;
-        maybe_spawn_blocking(move || {
-            let file = open_file(&path)?;
-            let metadata = open_metadata(&file, &path)?;
-            let meta = convert_metadata(metadata, location);
-            options.check_preconditions(&meta)?;
-
-            let range = match options.range {
-                Some(r) => r
-                    .as_range(meta.size)
-                    .map_err(|source| Error::InvalidRange { source })?,
-                None => 0..meta.size,
-            };
-
-            Ok(GetResult {
-                payload: GetResultPayload::File(file, path),
-                attributes: Attributes::default(),
-                range,
-                meta,
-                extensions: Default::default(),
-            })
-        })
-        .await
-    }
-
-    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> {
-        let path = self.path_to_filesystem(location)?;
-        let ranges = ranges.to_vec();
-        maybe_spawn_blocking(move || {
-            // We do not read the metadata here, but error in `read_range` if necessary
-            let mut file = File::open(&path).map_err(|e| map_open_error(e, &path))?;
-
-            // Coalesce only contiguous/overlapping ranges (gap 0), so we never
-            // read bytes that weren't requested while still collapsing adjacent
-            // ranges into fewer reads.
-            let fetch_ranges = merge_ranges(&ranges, 0);
-
-            // Fast path: nothing coalesced, read each range directly in order.
-            if fetch_ranges.len() == ranges.len() {
-                return ranges
-                    .iter()
-                    .map(|r| read_range(&mut file, &path, r.clone()))
-                    .collect();
-            }
-
-            let fetched = fetch_ranges
-                .iter()
-                .map(|r| read_range(&mut file, &path, r.clone()))
-                .collect::<Result<Vec<_>>>()?;
-
-            Ok(ranges
-                .iter()
-                .map(|range| {
-                    let idx = fetch_ranges.partition_point(|v| v.start <= range.start) - 1;
-                    let fetch_range = &fetch_ranges[idx];
-                    let fetch_bytes = &fetched[idx];
-
-                    let start = (range.start - fetch_range.start) as usize;
-                    let end = (range.end - fetch_range.start) as usize;
-                    fetch_bytes.slice(start..end.min(fetch_bytes.len()))
-                })
-                .collect())
-        })
-        .await
-    }
+    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let config = Arc::clone(&self.config);
-        let automatic_cleanup = self.automatic_cleanup;
-        locations
-            .map(move |location| {
-                let config = Arc::clone(&config);
-                maybe_spawn_blocking(move || {
-                    let location = location?;
-                    // `with_fsync` does not apply to standalone deletes; only create-mode rename
-                    // fsyncs its internal source removal as part of the durable copy-and-delete.
-                    Self::delete_location(config, automatic_cleanup, &location, false)?;
-                    Ok(location)
-                })
-            })
-            .buffered(10)
-            .boxed()
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        Self::list_with_maybe_offset(Arc::clone(&self.config), prefix, None)
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        Self::list_with_maybe_offset(Arc::clone(&self.config), prefix, Some(offset))
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        let config = Arc::clone(&self.config);
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-        let prefix = prefix.cloned().unwrap_or_default();
-        let resolved_prefix = config.prefix_to_filesystem(&prefix)?;
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 
-        maybe_spawn_blocking(move || {
-            let walkdir = WalkDir::new(&resolved_prefix)
-                .min_depth(1)
-                .max_depth(1)
-                .follow_links(true);
-
-            let mut common_prefixes = BTreeSet::new();
-            let mut objects = Vec::new();
-
-            for entry_res in walkdir.into_iter().map(convert_walkdir_result) {
-                if let Some(entry) = entry_res? {
-                    let is_directory = entry.file_type().is_dir();
-                    let entry_location = config.filesystem_to_path(entry.path())?;
-                    if !is_directory && !is_valid_file_path(&entry_location) {
-                        continue;
-                    }
-
-                    let mut parts = match entry_location.prefix_match(&prefix) {
-                        Some(parts) => parts,
-                        None => continue,
-                    };
-
-                    let common_prefix = match parts.next() {
-                        Some(p) => p,
-                        None => continue,
-                    };
-
-                    drop(parts);
-
-                    if is_directory {
-                        common_prefixes.insert(prefix.clone().join(common_prefix));
-                    } else if let Some(metadata) = convert_entry(entry, entry_location)? {
-                        objects.push(metadata);
-                    }
-                }
-            }
-
-            Ok(ListResult {
-                common_prefixes: common_prefixes.into_iter().collect(),
-                objects,
-                extensions: Default::default(),
-            })
-        })
-        .await
-    }
-
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let CopyOptions {
-            mode,
-            extensions: _,
-        } = options;
-
-        let from = self.path_to_filesystem(from)?;
-        let to = self.path_to_filesystem(to)?;
-        let fsync = self.fsync;
-
-        match mode {
-            CopyMode::Overwrite => {
-                let mut id = 0;
-                // In order to make this atomic we:
-                //
-                // - hard link to a hidden temporary file
-                // - atomically rename this temporary file into place
-                //
-                // This is necessary because hard_link returns an error if the destination already exists
-                maybe_spawn_blocking(move || {
-                    loop {
-                        let staged = staged_upload_path(&to, &id.to_string());
-                        // Stage via a temporary hard link; the source is already durable so the
-                        // staging link itself needs no fsync (the publish rename below fsyncs the
-                        // shared parent directory).
-                        match std::fs::hard_link(&from, &staged) {
-                            // `rename` bundles in the fsync of `to`'s parent directory.
-                            Ok(_) => match rename(&staged, &to, fsync) {
-                                Ok(_) => return Ok(()),
-                                Err(source) => {
-                                    let _ = std::fs::remove_file(&staged); // Attempt to clean up
-                                    return Err(Error::UnableToCopyFile { from, to, source }.into());
-                                }
-                            },
-                            Err(source) => match source.kind() {
-                                ErrorKind::AlreadyExists => id += 1,
-                                ErrorKind::NotFound => match from.exists() {
-                                    true => create_parent_dirs(&to, source, fsync)?,
-                                    false => {
-                                        return Err(Error::NotFound { path: from, source }.into());
-                                    }
-                                },
-                                _ => {
-                                    return Err(Error::UnableToCopyFile { from, to, source }.into());
-                                }
-                            },
-                        }
-                    }
-                })
-                .await
-            }
-            CopyMode::Create => {
-                maybe_spawn_blocking(move || {
-                    loop {
-                        // The source is an existing object that is already durable, so no file
-                        // sync is needed; `hard_link` bundles in the fsync of `to`'s parent dir.
-                        match hard_link(&from, &to, fsync) {
-                            Ok(_) => return Ok(()),
-                            Err(source) => match source.kind() {
-                                ErrorKind::AlreadyExists => {
-                                    return Err(Error::AlreadyExists {
-                                        path: to.to_str().unwrap().to_string(),
-                                        source,
-                                    }
-                                    .into());
-                                }
-                                ErrorKind::NotFound => match from.exists() {
-                                    true => create_parent_dirs(&to, source, fsync)?,
-                                    false => {
-                                        return Err(Error::NotFound { path: from, source }.into());
-                                    }
-                                },
-                                _ => {
-                                    return Err(Error::UnableToCopyFile { from, to, source }.into());
-                                }
-                            },
-                        }
-                    }
-                })
-                .await
-            }
-        }
-    }
-
-    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> {
-        let RenameOptions {
-            target_mode,
-            extensions,
-        } = options;
-
-        match target_mode {
-            // optimized implementation
-            RenameTargetMode::Overwrite => {
-                let from = self.path_to_filesystem(from)?;
-                let to = self.path_to_filesystem(to)?;
-                let fsync = self.fsync;
-                maybe_spawn_blocking(move || {
-                    loop {
-                        // Unlike multipart `complete`, there is no freshly written file to
-                        // `sync_all` here: `from` is an existing, already-durable object and a
-                        // rename only mutates directory entries. `rename` bundles in the fsync of
-                        // both affected directories (destination, and source if it differs).
-                        match rename(&from, &to, fsync) {
-                            Ok(_) => return Ok(()),
-                            Err(source) => match source.kind() {
-                                ErrorKind::NotFound => match from.exists() {
-                                    true => create_parent_dirs(&to, source, fsync)?,
-                                    false => {
-                                        return Err(Error::NotFound { path: from, source }.into());
-                                    }
-                                },
-                                _ => {
-                                    return Err(Error::UnableToCopyFile { from, to, source }.into());
-                                }
-                            },
-                        }
-                    }
-                })
-                .await
-            }
-            // fall-back to copy & delete
-            RenameTargetMode::Create => {
-                self.copy_opts(
-                    from,
-                    to,
-                    CopyOptions {
-                        mode: CopyMode::Create,
-                        extensions,
-                    },
-                )
-                .await?;
-                let config = Arc::clone(&self.config);
-                let automatic_cleanup = self.automatic_cleanup;
-                let fsync = self.fsync;
-                let from = from.clone();
-                maybe_spawn_blocking(move || {
-                    Self::delete_location(config, automatic_cleanup, &from, fsync)
-                })
-                .await?;
-                Ok(())
-            }
-        }
-    }
+    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 impl LocalFileSystem {
@@ -775,325 +206,54 @@ impl LocalFileSystem {
         automatic_cleanup: bool,
         location: &Path,
         fsync: bool,
-    ) -> Result<()> {
-        let path = config.path_to_filesystem(location)?;
-        if let Err(e) = std::fs::remove_file(&path) {
-            Err(match e.kind() {
-                ErrorKind::NotFound => Error::NotFound { path, source: e }.into(),
-                _ => Error::UnableToDeleteFile { path, source: e }.into(),
-            })
-        } else {
-            if fsync {
-                fsync_parent_dir(&path).map_err(|source| Error::UnableToSyncFile {
-                    source,
-                    path: path.clone(),
-                })?;
-            }
-
-            if !automatic_cleanup {
-                return Ok(());
-            }
-
-            let root = &config.root;
-            let root = root
-                .to_file_path()
-                .map_err(|_| Error::InvalidUrl { url: root.clone() })?;
-
-            // here we will try to traverse up and delete an empty dir if possible until we reach the root or get an error
-            let mut parent = path.parent();
-
-            while let Some(loc) = parent {
-                if loc != root && std::fs::remove_dir(loc).is_ok() {
-                    parent = loc.parent();
-                } else {
-                    break;
-                }
-            }
-
-            Ok(())
-        }
-    }
+    ) -> Result<()> { panic!("STUB: not implemented") }
 
     fn list_with_maybe_offset(
         config: Arc<Config>,
         prefix: Option<&Path>,
         maybe_offset: Option<&Path>,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        let root_path = match prefix {
-            Some(prefix) => match config.prefix_to_filesystem(prefix) {
-                Ok(path) => path,
-                Err(e) => return futures_util::future::ready(Err(e)).into_stream().boxed(),
-            },
-            None => config.root.to_file_path().unwrap(),
-        };
-
-        let walkdir = WalkDir::new(root_path)
-            // Don't include the root directory itself
-            .min_depth(1)
-            .follow_links(true);
-
-        let maybe_offset = maybe_offset.cloned();
-
-        let s = walkdir.into_iter().flat_map(move |result_dir_entry| {
-            // Apply offset filter before proceeding, to reduce statx file system calls
-            // This matters for NFS mounts
-            if let (Some(offset), Ok(entry)) = (maybe_offset.as_ref(), result_dir_entry.as_ref()) {
-                let location = config.filesystem_to_path(entry.path());
-                match location {
-                    Ok(path) if path <= *offset => return None,
-                    Err(e) => return Some(Err(e)),
-                    _ => {}
-                }
-            }
-
-            let entry = match convert_walkdir_result(result_dir_entry).transpose()? {
-                Ok(entry) => entry,
-                Err(e) => return Some(Err(e)),
-            };
-
-            if !entry.path().is_file() {
-                return None;
-            }
-
-            match config.filesystem_to_path(entry.path()) {
-                Ok(path) => match is_valid_file_path(&path) {
-                    true => convert_entry(entry, path).transpose(),
-                    false => None,
-                },
-                Err(e) => Some(Err(e)),
-            }
-        });
-
-        // If no tokio context, return iterator directly as no
-        // need to perform chunked spawn_blocking reads
-        if tokio::runtime::Handle::try_current().is_err() {
-            return futures_util::stream::iter(s).boxed();
-        }
-
-        // Otherwise list in batches of CHUNK_SIZE
-        const CHUNK_SIZE: usize = 1024;
-
-        let buffer = VecDeque::with_capacity(CHUNK_SIZE);
-        futures_util::stream::try_unfold((s, buffer), |(mut s, mut buffer)| async move {
-            if buffer.is_empty() {
-                (s, buffer) = tokio::task::spawn_blocking(move || {
-                    for _ in 0..CHUNK_SIZE {
-                        match s.next() {
-                            Some(r) => buffer.push_back(r),
-                            None => break,
-                        }
-                    }
-                    (s, buffer)
-                })
-                .await?;
-            }
-
-            match buffer.pop_front() {
-                Some(Err(e)) => Err(e),
-                Some(Ok(meta)) => Ok(Some((meta, (s, buffer)))),
-                None => Ok(None),
-            }
-        })
-        .boxed()
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 }
 
-/// Creates the parent directories of `path` or returns an error based on `source` if no parent
-///
-/// When `fsync` is true, every directory created here is fsynced, up to and including the first
-/// pre-existing ancestor (whose entry list also changed), so the new directory entries are durable.
-fn create_parent_dirs(path: &std::path::Path, source: io::Error, fsync: bool) -> Result<()> {
-    let parent = path.parent().ok_or_else(|| {
-        let path = path.to_path_buf();
-        Error::UnableToCreateFile { path, source }
-    })?;
+fn create_parent_dirs(path: &std::path::Path, source: io::Error, fsync: bool) -> Result<()> { panic!("STUB: not implemented") }
 
-    // Record the deepest already-existing ancestor *before* creating any directories, so that
-    // afterwards we know exactly which directories are new and need to be fsynced.
-    let first_existing = fsync.then(|| {
-        let mut dir = parent;
-        while !dir.exists() {
-            match dir.parent() {
-                Some(p) => dir = p,
-                None => break,
-            }
-        }
-        dir.to_path_buf()
-    });
+fn rename(from: &std::path::Path, to: &std::path::Path, fsync: bool) -> io::Result<()> { panic!("STUB: not implemented") }
 
-    std::fs::create_dir_all(parent).map_err(|source| {
-        let path = parent.into();
-        Error::UnableToCreateDir { source, path }
-    })?;
+fn hard_link(original: &std::path::Path, link: &std::path::Path, fsync: bool) -> io::Result<()> { panic!("STUB: not implemented") }
 
-    if let Some(first_existing) = first_existing {
-        // Walk from `parent` up to `first_existing`, fsyncing each directory whose entries changed.
-        let mut dir = parent;
-        loop {
-            fsync_dir(dir).map_err(|source| Error::UnableToSyncFile {
-                source,
-                path: dir.into(),
-            })?;
-            if dir == first_existing {
-                break;
-            }
-            dir = match dir.parent() {
-                Some(p) => p,
-                None => break,
-            };
-        }
-    }
-    Ok(())
-}
-
-/// Renames `from` to `to`, then — when `fsync` is enabled — fsyncs the destination's parent
-/// directory (and the source's too, if it differs) so the moved directory entries are durable.
-///
-/// The directory fsync is bundled in deliberately: every durable rename goes through here, so the
-/// post-rename fsync can never be forgotten at an individual call site.
-fn rename(from: &std::path::Path, to: &std::path::Path, fsync: bool) -> io::Result<()> {
-    std::fs::rename(from, to)?;
-    if fsync {
-        fsync_parent_dir(to)?;
-        // A cross-directory move also removes an entry from the source directory.
-        if from.parent() != to.parent() {
-            fsync_parent_dir(from)?;
-        }
-    }
-    Ok(())
-}
-
-/// Hard-links `original` to `link`, then — when `fsync` is enabled — fsyncs `link`'s parent
-/// directory so the new directory entry is durable.
-///
-/// As with [`rename`], the directory fsync is bundled in so it cannot be forgotten at a call site.
-fn hard_link(original: &std::path::Path, link: &std::path::Path, fsync: bool) -> io::Result<()> {
-    std::fs::hard_link(original, link)?;
-    if fsync {
-        fsync_parent_dir(link)?;
-    }
-    Ok(())
-}
-
-/// Durably publishes the freshly-written staging file `file` (located at `src`) to `dest` via a
-/// rename.
-///
-/// When `fsync` is enabled, the file's contents are flushed before — and `dest`'s parent
-/// directory after — the rename, so a successful return is durable. The file is always closed
-/// before the rename (checking for close errors): required for NFS error detection and for some
-/// FUSE filesystems (e.g. Blobfuse) that only commit the data on close.
 fn finish_staged_rename(
     file: File,
     src: &std::path::Path,
     dest: &std::path::Path,
     fsync: bool,
-) -> Result<()> {
-    sync_and_close(file, src, fsync)?;
-    rename(src, dest, fsync).map_err(|source| Error::UnableToRenameFile { source })?;
-    Ok(())
-}
+) -> Result<()> { panic!("STUB: not implemented") }
 
-/// Like [`finish_staged_rename`] but publishes via a hard link (`PutMode::Create` semantics): the
-/// staging file is linked to `dest` and then removed. Returns [`Error::AlreadyExists`] if `dest`
-/// already exists.
 fn finish_staged_hard_link(
     file: File,
     src: &std::path::Path,
     dest: &std::path::Path,
     fsync: bool,
-) -> Result<()> {
-    sync_and_close(file, src, fsync)?;
-    match hard_link(src, dest, fsync) {
-        Ok(()) => {
-            let _ = std::fs::remove_file(src); // Attempt to cleanup
-            Ok(())
-        }
-        Err(source) => match source.kind() {
-            ErrorKind::AlreadyExists => Err(Error::AlreadyExists {
-                path: dest.to_str().unwrap().to_string(),
-                source,
-            }
-            .into()),
-            _ => Err(Error::UnableToRenameFile { source }.into()),
-        },
-    }
-}
+) -> Result<()> { panic!("STUB: not implemented") }
 
-/// Flushes the freshly-written `file`'s contents to disk (when `fsync` is enabled) and then
-/// closes it, checking for close errors that dropping the [`File`] would silently ignore.
-fn sync_and_close(file: File, path: &std::path::Path, fsync: bool) -> Result<()> {
-    if fsync {
-        file.sync_all().map_err(|source| Error::UnableToSyncFile {
-            source,
-            path: path.into(),
-        })?;
-    }
-    close_file(file).map_err(|source| Error::UnableToCopyDataToFile { source })?;
-    Ok(())
-}
+fn sync_and_close(file: File, path: &std::path::Path, fsync: bool) -> Result<()> { panic!("STUB: not implemented") }
 
-/// Fsyncs the parent directory of `path` so a change to its directory entries (e.g. one just made
-/// by a rename or hard link) is durable. A no-op when `path` has no parent.
-fn fsync_parent_dir(path: &std::path::Path) -> io::Result<()> {
-    match path.parent() {
-        Some(parent) => fsync_dir(parent),
-        None => Ok(()),
-    }
-}
+fn fsync_parent_dir(path: &std::path::Path) -> io::Result<()> { panic!("STUB: not implemented") }
 
-/// Fsyncs `dir_path` so that changes to its directory entries are durable.
-///
-/// This is only meaningful on Unix; on other platforms (e.g. Windows) directories cannot be
-/// portably opened as a [`File`] and synced, so this is a no-op.
-fn fsync_dir(dir_path: &std::path::Path) -> io::Result<()> {
-    #[cfg(target_family = "unix")]
-    {
-        File::open(dir_path)?.sync_all()
-    }
-    #[cfg(not(target_family = "unix"))]
-    {
-        let _ = dir_path;
-        Ok(())
-    }
-}
+fn fsync_dir(dir_path: &std::path::Path) -> io::Result<()> { panic!("STUB: not implemented") }
 
-/// Generates a unique file path `{base}#{suffix}`, returning the opened `File` and `path`
-///
-/// Creates any directories if necessary, fsyncing them when `fsync` is enabled
-fn new_staged_upload(base: &std::path::Path, fsync: bool) -> Result<(File, PathBuf)> {
-    let mut multipart_id = 1;
-    loop {
-        let suffix = multipart_id.to_string();
-        let path = staged_upload_path(base, &suffix);
-        let mut options = OpenOptions::new();
-        match options.read(true).write(true).create_new(true).open(&path) {
-            Ok(f) => return Ok((f, path)),
-            Err(source) => match source.kind() {
-                ErrorKind::AlreadyExists => multipart_id += 1,
-                ErrorKind::NotFound => create_parent_dirs(&path, source, fsync)?,
-                _ => return Err(Error::UnableToOpenFile { source, path }.into()),
-            },
-        }
-    }
-}
+fn new_staged_upload(base: &std::path::Path, fsync: bool) -> Result<(File, PathBuf)> { panic!("STUB: not implemented") }
 
-/// Returns the unique upload for the given path and suffix
-fn staged_upload_path(dest: &std::path::Path, suffix: &str) -> PathBuf {
-    let mut staging_path = dest.as_os_str().to_owned();
-    staging_path.push("#");
-    staging_path.push(suffix);
-    staging_path.into()
-}
+fn staged_upload_path(dest: &std::path::Path, suffix: &str) -> PathBuf { panic!("STUB: not implemented") }
 
 #[derive(Debug)]
 struct LocalUpload {
-    /// The upload state
+    
     state: Arc<UploadState>,
-    /// The location of the temporary file
+    
     src: Option<PathBuf>,
-    /// The next offset to write into the file
+    
     offset: u64,
-    /// Whether to fsync the file and its parent directory on completion
+    
     fsync: bool,
 }
 
@@ -1104,92 +264,20 @@ struct UploadState {
 }
 
 impl LocalUpload {
-    pub(crate) fn new(src: PathBuf, dest: PathBuf, file: File, fsync: bool) -> Self {
-        Self {
-            state: Arc::new(UploadState {
-                dest,
-                file: Mutex::new(Some(file)),
-            }),
-            src: Some(src),
-            offset: 0,
-            fsync,
-        }
-    }
+    pub(crate) fn new(src: PathBuf, dest: PathBuf, file: File, fsync: bool) -> Self { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl MultipartUpload for LocalUpload {
-    fn put_part(&mut self, data: PutPayload) -> UploadPart {
-        let offset = self.offset;
-        self.offset += data.content_length() as u64;
+    fn put_part(&mut self, data: PutPayload) -> UploadPart { panic!("STUB: not implemented") }
 
-        let s = Arc::clone(&self.state);
-        maybe_spawn_blocking(move || {
-            let mut guard = s.file.lock();
-            let file = guard.as_mut().ok_or(Error::Aborted)?;
-            file.seek(SeekFrom::Start(offset)).map_err(|source| {
-                let path = s.dest.clone();
-                Error::Seek { source, path }
-            })?;
+    async fn complete(&mut self) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-            data.iter()
-                .try_for_each(|x| file.write_all(x))
-                .map_err(|source| Error::UnableToCopyDataToFile { source })?;
-
-            Ok(())
-        })
-        .boxed()
-    }
-
-    async fn complete(&mut self) -> Result<PutResult> {
-        let src = self.src.take().ok_or(Error::Aborted)?;
-        let s = Arc::clone(&self.state);
-        let fsync = self.fsync;
-        maybe_spawn_blocking(move || {
-            // Ensure no inflight writes
-            let mut guard = s.file.lock();
-            let file = guard.take().ok_or(Error::Aborted)?;
-
-            let metadata = file.metadata().map_err(|e| Error::Metadata {
-                source: e.into(),
-                path: src.to_string_lossy().to_string(),
-            })?;
-
-            // Durably publish the freshly-written staging file: flush its contents, close it, then
-            // rename it into place and fsync the destination's parent directory (the fsync calls
-            // are bundled into the helper and only run when fsync is enabled).
-            finish_staged_rename(file, &src, &s.dest, fsync)?;
-
-            Ok(PutResult {
-                e_tag: Some(get_etag(&metadata)),
-                version: None,
-                extensions: Default::default(),
-            })
-        })
-        .await
-    }
-
-    async fn abort(&mut self) -> Result<()> {
-        let src = self.src.take().ok_or(Error::Aborted)?;
-        maybe_spawn_blocking(move || {
-            std::fs::remove_file(&src)
-                .map_err(|source| Error::UnableToDeleteFile { source, path: src })?;
-            Ok(())
-        })
-        .await
-    }
+    async fn abort(&mut self) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 impl Drop for LocalUpload {
-    fn drop(&mut self) {
-        if let Some(src) = self.src.take() {
-            // Try to clean up intermediate file ignoring any error
-            match tokio::runtime::Handle::try_current() {
-                Ok(r) => drop(r.spawn_blocking(move || std::fs::remove_file(src))),
-                Err(_) => drop(std::fs::remove_file(src)),
-            };
-        }
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 
 pub(crate) fn chunked_stream(
@@ -1197,327 +285,41 @@ pub(crate) fn chunked_stream(
     path: PathBuf,
     range: Range<u64>,
     chunk_size: usize,
-) -> BoxStream<'static, Result<Bytes, super::Error>> {
-    futures_util::stream::once(async move {
-        let requested = range.end - range.start;
-
-        let (file, path) = maybe_spawn_blocking(move || {
-            file.seek(SeekFrom::Start(range.start as _))
-                .map_err(|err| map_seek_error(err, &file, &path, range.start))?;
-            Ok((file, path))
-        })
-        .await?;
-
-        let stream = futures_util::stream::try_unfold(
-            (file, path, requested),
-            move |(mut file, path, remaining)| {
-                maybe_spawn_blocking(move || {
-                    if remaining == 0 {
-                        return Ok(None);
-                    }
-
-                    let to_read = remaining.min(chunk_size as u64);
-                    let cap = usize::try_from(to_read).map_err(|_e| Error::InvalidRange {
-                        source: InvalidGetRange::TooLarge {
-                            requested: to_read,
-                            max: usize::MAX as u64,
-                        },
-                    })?;
-                    let mut buffer = Vec::with_capacity(cap);
-                    let read = (&mut file)
-                        .take(to_read)
-                        .read_to_end(&mut buffer)
-                        .map_err(|e| Error::UnableToReadBytes {
-                            source: e,
-                            path: path.clone(),
-                        })?;
-
-                    Ok(Some((buffer.into(), (file, path, remaining - read as u64))))
-                })
-            },
-        );
-        Ok::<_, super::Error>(stream)
-    })
-    .try_flatten()
-    .boxed()
-}
+) -> BoxStream<'static, Result<Bytes, super::Error>> { panic!("STUB: not implemented") }
 
 pub(crate) fn read_range(
     file: &mut File,
     path: &std::path::Path,
     range: Range<u64>,
-) -> Result<Bytes> {
-    let requested = range.end - range.start;
+) -> Result<Bytes> { panic!("STUB: not implemented") }
 
-    let mut buf = Vec::with_capacity(requested as usize);
+fn open_file(path: &std::path::Path) -> Result<File, Error> { panic!("STUB: not implemented") }
 
-    #[cfg(any(target_family = "unix", target_family = "windows"))]
-    {
-        buf.resize(requested as usize, 0_u8);
+fn open_metadata(file: &File, path: &std::path::Path) -> Result<Metadata, Error> { panic!("STUB: not implemented") }
 
-        let mut buf_slice = &mut buf[..];
-        let mut offset = range.start;
+fn map_open_error(source: io::Error, path: &std::path::Path) -> Error { panic!("STUB: not implemented") }
 
-        while !buf_slice.is_empty() {
-            #[cfg(target_family = "unix")]
-            let read_result = file.read_at(buf_slice, offset);
+fn map_seek_error(source: io::Error, file: &File, path: &std::path::Path, requested: u64) -> Error { panic!("STUB: not implemented") }
 
-            #[cfg(target_family = "windows")]
-            let read_result = file.seek_read(buf_slice, offset);
+fn convert_entry(entry: DirEntry, location: Path) -> Result<Option<ObjectMeta>> { panic!("STUB: not implemented") }
 
-            match read_result {
-                Ok(0) => break,
-                Ok(n) => {
-                    let tmp = buf_slice;
-                    buf_slice = &mut tmp[n..];
-                    offset += n as u64;
-                }
-                // This error is recoverable
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(source) => {
-                    let error = Error::UnableToReadBytes {
-                        source,
-                        path: path.into(),
-                    };
+fn last_modified(metadata: &Metadata) -> DateTime<Utc> { panic!("STUB: not implemented") }
 
-                    return Err(error.into());
-                }
-            }
-        }
+fn get_etag(metadata: &Metadata) -> String { panic!("STUB: not implemented") }
 
-        // If we reached EOF before filling the buffer
-        if !buf_slice.is_empty() {
-            let metadata = open_metadata(file, path)?;
-            let file_len = metadata.len();
-
-            // If none of the range is satisfiable we should error, e.g. if the start offset is beyond the
-            // extents of the file, or if its at the end of the file and wants to read a non-empty range.
-            // if range.start > file_len || (range.start == file_len && !range.is_empty()) {
-            if range.start >= file_len {
-                return Err(Error::InvalidRange {
-                    source: InvalidGetRange::StartTooLarge {
-                        requested: range.start,
-                        length: file_len,
-                    },
-                }
-                .into());
-            }
-
-            let expected = range.end.min(file_len) - range.start;
-
-            let error = Error::OutOfRange {
-                path: path.into(),
-                expected,
-                actual: offset - range.start,
-            };
-
-            return Err(error.into());
-        }
-    }
-    #[cfg(all(not(windows), not(unix)))]
-    {
-        file.seek(SeekFrom::Start(range.start))
-            .map_err(|err| map_seek_error(err, file, path, range.start))?;
-
-        let read = file.take(requested).read_to_end(&mut buf).map_err(|err| {
-            // try to read metadata to give a better error in case of directory
-            if let Err(e) = open_metadata(file, path) {
-                return e;
-            }
-            Error::UnableToReadBytes {
-                source: err,
-                path: path.to_path_buf(),
-            }
-        })? as u64;
-
-        if read != requested {
-            let metadata = open_metadata(file, path)?;
-            let file_len = metadata.len();
-
-            if range.start >= file_len {
-                return Err(Error::InvalidRange {
-                    source: InvalidGetRange::StartTooLarge {
-                        requested: range.start,
-                        length: file_len,
-                    },
-                }
-                .into());
-            }
-
-            let expected = range.end.min(file_len) - range.start;
-            if read != expected {
-                return Err(Error::OutOfRange {
-                    path: path.to_path_buf(),
-                    expected,
-                    actual: read,
-                }
-                .into());
-            }
-        }
-    }
-
-    Ok(buf.into())
-}
-
-fn open_file(path: &std::path::Path) -> Result<File, Error> {
-    File::open(path).map_err(|e| map_open_error(e, path))
-}
-
-fn open_metadata(file: &File, path: &std::path::Path) -> Result<Metadata, Error> {
-    let metadata = file.metadata().map_err(|e| map_open_error(e, path))?;
-    if metadata.is_dir() {
-        Err(Error::NotFound {
-            path: PathBuf::from(path),
-            source: io::Error::new(ErrorKind::NotFound, "is directory"),
-        })
-    } else {
-        Ok(metadata)
-    }
-}
-
-/// Translates errors from opening a file into a more specific [`Error`] when possible
-fn map_open_error(source: io::Error, path: &std::path::Path) -> Error {
-    let path = PathBuf::from(path);
-    match source.kind() {
-        ErrorKind::NotFound => Error::NotFound { path, source },
-        _ => Error::UnableToOpenFile { path, source },
-    }
-}
-
-/// Translates errors from attempting to a file into a more specific [`Error`] when possible
-fn map_seek_error(source: io::Error, file: &File, path: &std::path::Path, requested: u64) -> Error {
-    // if we can't seek, check if start is out of bounds to give
-    // a better error. Don't read metadata before to avoid
-    // an extra syscall in the common case
-    let m = match open_metadata(file, path) {
-        Err(e) => return e,
-        Ok(m) => m,
-    };
-    if requested >= m.len() {
-        return Error::InvalidRange {
-            source: InvalidGetRange::StartTooLarge {
-                requested,
-                length: m.len(),
-            },
-        };
-    }
-    Error::Seek {
-        source,
-        path: PathBuf::from(path),
-    }
-}
-
-fn convert_entry(entry: DirEntry, location: Path) -> Result<Option<ObjectMeta>> {
-    match entry.metadata() {
-        Ok(metadata) => Ok(Some(convert_metadata(metadata, location))),
-        Err(e) => {
-            if let Some(io_err) = e.io_error() {
-                if io_err.kind() == ErrorKind::NotFound {
-                    return Ok(None);
-                }
-            }
-            Err(Error::Metadata {
-                source: e.into(),
-                path: location.to_string(),
-            })?
-        }
-    }
-}
-
-fn last_modified(metadata: &Metadata) -> DateTime<Utc> {
-    metadata
-        .modified()
-        .expect("Modified file time should be supported on this platform")
-        .into()
-}
-
-fn get_etag(metadata: &Metadata) -> String {
-    let inode = get_inode(metadata);
-    let size = metadata.len();
-    let mtime = metadata
-        .modified()
-        .ok()
-        .and_then(|mtime| mtime.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .unwrap_or_default()
-        .as_micros();
-
-    // Use an ETag scheme based on that used by many popular HTTP servers
-    // <https://httpd.apache.org/docs/2.2/mod/core.html#fileetag>
-    // <https://stackoverflow.com/questions/47512043/how-etags-are-generated-and-configured>
-    format!("\"{inode:x}-{mtime:x}-{size:x}\"")
-}
-
-fn convert_metadata(metadata: Metadata, location: Path) -> ObjectMeta {
-    let last_modified = last_modified(&metadata);
-
-    ObjectMeta {
-        location,
-        last_modified,
-        size: metadata.len(),
-        e_tag: Some(get_etag(&metadata)),
-        version: None,
-    }
-}
+fn convert_metadata(metadata: Metadata, location: Path) -> ObjectMeta { panic!("STUB: not implemented") }
 
 #[cfg(unix)]
-/// We include the inode when available to yield an ETag more resistant to collisions
-/// and as used by popular web servers such as [Apache](https://httpd.apache.org/docs/2.2/mod/core.html#fileetag)
-fn get_inode(metadata: &Metadata) -> u64 {
-    std::os::unix::fs::MetadataExt::ino(metadata)
-}
+
+fn get_inode(metadata: &Metadata) -> u64 { panic!("STUB: not implemented") }
 
 #[cfg(not(unix))]
-/// On platforms where an inode isn't available, fallback to just relying on size and mtime
-fn get_inode(_metadata: &Metadata) -> u64 {
-    0
-}
 
-/// Convert walkdir results and converts not-found errors into `None`.
-/// Convert broken symlinks to `None`.
+fn get_inode(_metadata: &Metadata) -> u64 { panic!("STUB: not implemented") }
+
 fn convert_walkdir_result(
     res: std::result::Result<DirEntry, walkdir::Error>,
-) -> Result<Option<DirEntry>> {
-    match res {
-        Ok(entry) => {
-            // To check for broken symlink: call symlink_metadata() - it does not traverse symlinks);
-            // if ok: check if entry is symlink; and try to read it by calling metadata().
-            match symlink_metadata(entry.path()) {
-                Ok(attr) => {
-                    if attr.is_symlink() {
-                        let target_metadata = metadata(entry.path());
-                        match target_metadata {
-                            Ok(_) => {
-                                // symlink is valid
-                                Ok(Some(entry))
-                            }
-                            Err(_) => {
-                                // this is a broken symlink, return None
-                                Ok(None)
-                            }
-                        }
-                    } else {
-                        Ok(Some(entry))
-                    }
-                }
-                Err(_) => Ok(None),
-            }
-        }
-
-        Err(walkdir_err) => match walkdir_err.io_error() {
-            Some(io_err) => match io_err.kind() {
-                ErrorKind::NotFound => Ok(None),
-                _ => Err(Error::UnableToWalkDir {
-                    source: walkdir_err,
-                }
-                .into()),
-            },
-            None => Err(Error::UnableToWalkDir {
-                source: walkdir_err,
-            }
-            .into()),
-        },
-    }
-}
+) -> Result<Option<DirEntry>> { panic!("STUB: not implemented") }
 
 #[cfg(test)]
 mod tests {
@@ -1557,9 +359,7 @@ mod tests {
     #[tokio::test]
     #[cfg(target_family = "unix")]
     async fn file_test_fsync() {
-        // Run the full integration suite with fsync enabled to ensure the durability code
-        // paths (file sync + directory fsync on put/copy/rename/multipart, including recursive
-        // directory creation) behave identically to the default.
+        
         let root = TempDir::new().unwrap();
         let integration = LocalFileSystem::new_with_prefix(root.path())
             .unwrap()
@@ -1579,8 +379,7 @@ mod tests {
 
     #[tokio::test]
     async fn fsync_creates_nested_dirs() {
-        // Exercises the recursive directory fsync in `create_parent_dirs`: every directory
-        // component is newly created, so each must be synced up to the pre-existing root.
+        
         let root = TempDir::new().unwrap();
         let integration = LocalFileSystem::new_with_prefix(root.path())
             .unwrap()
@@ -1588,7 +387,6 @@ mod tests {
 
         let data = Bytes::from("arbitrary data");
 
-        // `put` (overwrite) into a deeply nested, non-existent directory tree
         let location = Path::from("a/b/c/d/put_file");
         integration
             .put(&location, data.clone().into())
@@ -1603,7 +401,6 @@ mod tests {
             .unwrap();
         assert_eq!(read, data);
 
-        // multipart upload into another nested tree
         let location = Path::from("e/f/g/multipart_file");
         let mut upload = integration.put_multipart(&location).await.unwrap();
         upload.put_part(data.clone().into()).await.unwrap();
@@ -1632,9 +429,7 @@ mod tests {
 
         let source_dir = root.path().join("source_dir");
         let original_permissions = fs::metadata(&source_dir).unwrap().permissions();
-        // Allow unlinking the file from the directory, but prevent opening the
-        // directory for fsync. Without the source-parent fsync, rename succeeds;
-        // with it, the sync error is propagated after the source is deleted.
+        
         fs::set_permissions(&source_dir, fs::Permissions::from_mode(0o300)).unwrap();
 
         let result = integration.rename_if_not_exists(&source, &dest).await;
@@ -1665,7 +460,6 @@ mod tests {
             list_uses_directories_correctly(&integration).await;
             list_with_delimiter(&integration).await;
 
-            // Can't use stream_get test as WriteMultipart uses a tokio JoinSet
             let p = Path::from("manual_upload");
             let mut upload = integration.put_multipart(&p).await.unwrap();
             upload.put_part("123".into()).await.unwrap();
@@ -1771,7 +565,6 @@ mod tests {
         let integration = LocalFileSystem::new_with_prefix(root.path()).unwrap();
         let location = Path::from("some_file");
 
-        // Position-dependent content so a misrouted slice is detectable.
         let data: Bytes = (0..4096u32)
             .map(|i| (i % 251) as u8)
             .collect::<Vec<_>>()
@@ -1782,10 +575,10 @@ mod tests {
             .unwrap();
 
         let cases: Vec<Vec<Range<u64>>> = vec![
-            vec![0..16, 16..32, 32..48],                    // adjacent -> coalesced
-            vec![0..16, 64..80, 1000..1016],                // gapped -> not coalesced
-            vec![100..120, 0..50, 40..60, 0..50, 110..130], // out-of-order, overlapping, duplicate
-            vec![],                                         // empty
+            vec![0..16, 16..32, 32..48],                    
+            vec![0..16, 64..80, 1000..1016],                
+            vec![100..120, 0..50, 40..60, 0..50, 110..130], 
+            vec![],                                         
         ];
 
         for ranges in cases {
@@ -1803,14 +596,13 @@ mod tests {
 
     #[tokio::test]
     #[cfg(target_family = "unix")]
-    // Fails on github actions runner (which runs the tests as root)
+    
     #[ignore]
     async fn bubble_up_io_errors() {
         use std::{fs::set_permissions, os::unix::prelude::PermissionsExt};
 
         let root = TempDir::new().unwrap();
 
-        // make non-readable
         let metadata = root.path().metadata().unwrap();
         let mut permissions = metadata.permissions();
         permissions.set_mode(0o000);
@@ -1827,7 +619,6 @@ mod tests {
         }
         assert!(any_err);
 
-        // `list_with_delimiter
         assert!(store.list_with_delimiter(None).await.is_err());
     }
 
@@ -1865,8 +656,6 @@ mod tests {
 
         let roundtrip = integration.path_to_filesystem(&path).unwrap();
 
-        // Needed as on Windows canonicalize returns extended length path syntax
-        // C:\Users\circleci -> \\?\C:\Users\circleci
         let roundtrip = roundtrip.canonicalize().unwrap();
 
         assert_eq!(roundtrip, canonical);
@@ -1920,17 +709,13 @@ mod tests {
             .await
             .unwrap();
 
-        // Follow out of tree symlink
         let other = NamedTempFile::new().unwrap();
         std::os::unix::fs::symlink(other.path(), root.path().join("test.parquet")).unwrap();
 
-        // Should return test.parquet even though out of tree
         check_list(&integration, None, &["a/file.parquet", "test.parquet"]).await;
 
-        // Can fetch test.parquet
         integration.head(&Path::from("test.parquet")).await.unwrap();
 
-        // Follow in tree symlink
         std::os::unix::fs::symlink(&subdir, root.path().join("b")).unwrap();
         check_list(
             &integration,
@@ -1940,13 +725,11 @@ mod tests {
         .await;
         check_list(&integration, Some(&Path::from("b")), &["b/file.parquet"]).await;
 
-        // Can fetch through symlink
         integration
             .head(&Path::from("b/file.parquet"))
             .await
             .unwrap();
 
-        // Ignore broken symlink
         std::os::unix::fs::symlink(root.path().join("foo.parquet"), root.path().join("c")).unwrap();
 
         check_list(
@@ -1972,7 +755,6 @@ mod tests {
         assert_eq!(r.objects.len(), 1);
         assert_eq!(r.objects[0].location.as_ref(), "a/file.parquet");
 
-        // Deleting a symlink doesn't delete the source file
         integration
             .delete(&Path::from("test.parquet"))
             .await
@@ -1981,7 +763,6 @@ mod tests {
 
         check_list(&integration, None, &["a/file.parquet", "b/file.parquet"]).await;
 
-        // Deleting through a symlink deletes both files
         integration
             .delete(&Path::from("b/file.parquet"))
             .await
@@ -1989,7 +770,6 @@ mod tests {
 
         check_list(&integration, None, &[]).await;
 
-        // Adding a file through a symlink creates in both paths
         integration
             .put(&Path::from("b/file.parquet"), vec![0, 1, 2].into())
             .await
@@ -2004,7 +784,6 @@ mod tests {
         let root = root.path().join("🙀");
         std::fs::create_dir(root.clone()).unwrap();
 
-        // Invalid paths supported above root of store
         let integration = LocalFileSystem::new_with_prefix(root.clone()).unwrap();
 
         let directory = Path::from("directory");
@@ -2031,7 +810,6 @@ mod tests {
         let emoji = root.join("💀");
         std::fs::write(emoji, "foo").unwrap();
 
-        // Can list illegal file
         let mut paths = flatten_list_stream(&integration, None).await.unwrap();
         paths.sort_unstable();
 
@@ -2087,7 +865,6 @@ mod tests {
         let offset_str = filter + "1";
         let offset = Path::from(offset_str.clone());
 
-        // Use list_with_offset to retrieve files
         let res = integration.list_with_offset(None, &offset);
         let offset_paths: Vec<_> = res.map_ok(|x| x.location).try_collect().await.unwrap();
         let mut offset_files: Vec<_> = offset_paths
@@ -2095,7 +872,6 @@ mod tests {
             .map(|x| String::from(x.filename().unwrap()))
             .collect();
 
-        // Check result with direct filesystem read
         let files = fs::read_dir(root_path).unwrap();
         let filtered_files = files
             .filter_map(Result::ok)
@@ -2123,9 +899,6 @@ mod tests {
 
         offset_files.sort();
         expected_offset_files.sort();
-
-        // println!("Expected Offset Files: {:?}", expected_offset_files);
-        // println!("Actual Offset Files: {:?}", offset_files);
 
         assert_eq!(offset_files.len(), expected_offset_files.len());
         assert!(do_vecs_match(&expected_offset_files, &offset_files));
@@ -2188,7 +961,6 @@ mod tests {
 
         std::fs::write(root.path().join("bar#123"), "test").unwrap();
 
-        // Should ignore file
         let list = flatten_list_stream(&integration, None).await.unwrap();
         assert_eq!(list, vec![a.clone()]);
 
@@ -2330,7 +1102,6 @@ mod unix_test {
         let path = root.path().join(filename);
         unistd::mkfifo(&path, stat::Mode::S_IRWXU).unwrap();
 
-        // Need to open read and write side in parallel
         let spawned =
             tokio::task::spawn_blocking(|| OpenOptions::new().write(true).open(path).unwrap());
 

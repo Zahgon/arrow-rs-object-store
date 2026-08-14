@@ -1,19 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
 
 use crate::client::{HttpError, HttpErrorKind};
 use crate::{PutPayload, collect_bytes};
@@ -26,84 +10,42 @@ use hyper::body::{Body, Frame, SizeHint};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// An HTTP Request
 pub type HttpRequest = http::Request<HttpRequestBody>;
 
-/// The [`Body`] of an [`HttpRequest`]
 #[derive(Debug, Clone)]
 pub struct HttpRequestBody(Inner);
 
 impl HttpRequestBody {
-    /// An empty [`HttpRequestBody`]
-    pub fn empty() -> Self {
-        Self(Inner::Bytes(Bytes::new()))
-    }
+    
+    pub fn empty() -> Self { panic!("STUB: not implemented") }
 
     #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-    pub(crate) fn into_reqwest(self) -> reqwest::Body {
-        match self.0 {
-            Inner::Bytes(b) => b.into(),
-            Inner::PutPayload(_, payload) => reqwest::Body::wrap_stream(
-                futures_util::stream::iter(payload.into_iter().map(Ok::<_, HttpError>)),
-            ),
-        }
-    }
+    pub(crate) fn into_reqwest(self) -> reqwest::Body { panic!("STUB: not implemented") }
 
     #[cfg(all(feature = "reqwest", target_arch = "wasm32", target_os = "unknown"))]
-    pub(crate) fn into_reqwest(self) -> reqwest::Body {
-        match self.0 {
-            Inner::Bytes(b) => b.into(),
-            Inner::PutPayload(_, payload) => Bytes::from(payload).into(),
-        }
-    }
+    pub(crate) fn into_reqwest(self) -> reqwest::Body { panic!("STUB: not implemented") }
 
-    /// Returns true if this body is empty
-    pub fn is_empty(&self) -> bool {
-        match &self.0 {
-            Inner::Bytes(x) => x.is_empty(),
-            Inner::PutPayload(_, x) => x.iter().any(|x| !x.is_empty()),
-        }
-    }
+    pub fn is_empty(&self) -> bool { panic!("STUB: not implemented") }
 
-    /// Returns the total length of the [`Bytes`] in this body
-    pub fn content_length(&self) -> usize {
-        match &self.0 {
-            Inner::Bytes(x) => x.len(),
-            Inner::PutPayload(_, x) => x.content_length(),
-        }
-    }
+    pub fn content_length(&self) -> usize { panic!("STUB: not implemented") }
 
-    /// If this body consists of a single contiguous [`Bytes`], returns it
-    pub fn as_bytes(&self) -> Option<&Bytes> {
-        match &self.0 {
-            Inner::Bytes(x) => Some(x),
-            _ => None,
-        }
-    }
+    pub fn as_bytes(&self) -> Option<&Bytes> { panic!("STUB: not implemented") }
 }
 
 impl From<Bytes> for HttpRequestBody {
-    fn from(value: Bytes) -> Self {
-        Self(Inner::Bytes(value))
-    }
+    fn from(value: Bytes) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<Vec<u8>> for HttpRequestBody {
-    fn from(value: Vec<u8>) -> Self {
-        Self(Inner::Bytes(value.into()))
-    }
+    fn from(value: Vec<u8>) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<String> for HttpRequestBody {
-    fn from(value: String) -> Self {
-        Self(Inner::Bytes(value.into()))
-    }
+    fn from(value: String) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<PutPayload> for HttpRequestBody {
-    fn from(value: PutPayload) -> Self {
-        Self(Inner::PutPayload(0, value))
-    }
+    fn from(value: PutPayload) -> Self { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, Clone)]
@@ -119,88 +61,33 @@ impl Body for HttpRequestBody {
     fn poll_frame(
         mut self: Pin<&mut Self>,
         _cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
-        Poll::Ready(match &mut self.0 {
-            Inner::Bytes(bytes) => {
-                let out = bytes.split_off(0);
-                if out.is_empty() {
-                    None
-                } else {
-                    Some(Ok(Frame::data(out)))
-                }
-            }
-            Inner::PutPayload(offset, payload) => {
-                let slice = payload.as_ref();
-                if *offset == slice.len() {
-                    None
-                } else {
-                    Some(Ok(Frame::data(
-                        slice[std::mem::replace(offset, *offset + 1)].clone(),
-                    )))
-                }
-            }
-        })
-    }
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> { panic!("STUB: not implemented") }
 
-    fn is_end_stream(&self) -> bool {
-        match self.0 {
-            Inner::Bytes(ref bytes) => bytes.is_empty(),
-            Inner::PutPayload(offset, ref body) => offset == body.as_ref().len(),
-        }
-    }
+    fn is_end_stream(&self) -> bool { panic!("STUB: not implemented") }
 
-    fn size_hint(&self) -> SizeHint {
-        match self.0 {
-            Inner::Bytes(ref bytes) => SizeHint::with_exact(bytes.len() as u64),
-            Inner::PutPayload(offset, ref payload) => {
-                let iter = payload.as_ref().iter().skip(offset);
-                SizeHint::with_exact(iter.map(|x| x.len() as u64).sum())
-            }
-        }
-    }
+    fn size_hint(&self) -> SizeHint { panic!("STUB: not implemented") }
 }
 
-/// An HTTP response
 pub type HttpResponse = http::Response<HttpResponseBody>;
 
-/// The body of an [`HttpResponse`]
 #[derive(Debug)]
 pub struct HttpResponseBody(BoxBody<Bytes, HttpError>);
 
 impl HttpResponseBody {
-    /// Create an [`HttpResponseBody`] from the provided [`Body`]
-    ///
-    /// Note: [`BodyExt::map_err`] can be used to alter error variants
+    
     pub fn new<B>(body: B) -> Self
     where
         B: Body<Data = Bytes, Error = HttpError> + Send + Sync + 'static,
-    {
-        Self(BoxBody::new(body))
-    }
+    { panic!("STUB: not implemented") }
 
-    /// Collects this response into a [`Bytes`]
-    pub async fn bytes(self) -> Result<Bytes, HttpError> {
-        let size_hint = self.0.size_hint().lower();
-        let s = self.0.into_data_stream();
-        collect_bytes(s, Some(size_hint)).await
-    }
+    pub async fn bytes(self) -> Result<Bytes, HttpError> { panic!("STUB: not implemented") }
 
-    /// Returns a stream of this response data
-    pub fn bytes_stream(self) -> BoxStream<'static, Result<Bytes, HttpError>> {
-        self.0.into_data_stream().boxed()
-    }
+    pub fn bytes_stream(self) -> BoxStream<'static, Result<Bytes, HttpError>> { panic!("STUB: not implemented") }
 
-    /// Returns the response as a [`String`]
-    pub(crate) async fn text(self) -> Result<String, HttpError> {
-        let b = self.bytes().await?;
-        String::from_utf8(b.into()).map_err(|e| HttpError::new(HttpErrorKind::Decode, e))
-    }
+    pub(crate) async fn text(self) -> Result<String, HttpError> { panic!("STUB: not implemented") }
 
     #[cfg(any(feature = "aws-base", feature = "gcp-base", feature = "azure-base"))]
-    pub(crate) async fn json<B: serde::de::DeserializeOwned>(self) -> Result<B, HttpError> {
-        let b = self.bytes().await?;
-        serde_json::from_slice(&b).map_err(|e| HttpError::new(HttpErrorKind::Decode, e))
-    }
+    pub(crate) async fn json<B: serde::de::DeserializeOwned>(self) -> Result<B, HttpError> { panic!("STUB: not implemented") }
 }
 
 impl Body for HttpResponseBody {
@@ -210,33 +97,21 @@ impl Body for HttpResponseBody {
     fn poll_frame(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
-        Pin::new(&mut self.0).poll_frame(cx)
-    }
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> { panic!("STUB: not implemented") }
 
-    fn is_end_stream(&self) -> bool {
-        self.0.is_end_stream()
-    }
+    fn is_end_stream(&self) -> bool { panic!("STUB: not implemented") }
 
-    fn size_hint(&self) -> SizeHint {
-        self.0.size_hint()
-    }
+    fn size_hint(&self) -> SizeHint { panic!("STUB: not implemented") }
 }
 
 impl From<Bytes> for HttpResponseBody {
-    fn from(value: Bytes) -> Self {
-        Self::new(Full::new(value).map_err(|e| match e {}))
-    }
+    fn from(value: Bytes) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<Vec<u8>> for HttpResponseBody {
-    fn from(value: Vec<u8>) -> Self {
-        Bytes::from(value).into()
-    }
+    fn from(value: Vec<u8>) -> Self { panic!("STUB: not implemented") }
 }
 
 impl From<String> for HttpResponseBody {
-    fn from(value: String) -> Self {
-        Bytes::from(value).into()
-    }
+    fn from(value: String) -> Self { panic!("STUB: not implemented") }
 }

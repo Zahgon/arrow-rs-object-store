@@ -1,20 +1,3 @@
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
-
-//! The list and multipart API used by both GCS and S3
 
 use crate::multipart::PartId;
 use crate::path::Path;
@@ -36,25 +19,7 @@ pub struct ListResponse {
 impl TryFrom<ListResponse> for ListResult {
     type Error = crate::Error;
 
-    fn try_from(value: ListResponse) -> Result<Self> {
-        let common_prefixes = value
-            .common_prefixes
-            .into_iter()
-            .map(|x| Ok(Path::parse(x.prefix)?))
-            .collect::<Result<_>>()?;
-
-        let objects = value
-            .contents
-            .into_iter()
-            .map(TryFrom::try_from)
-            .collect::<Result<_>>()?;
-
-        Ok(Self {
-            common_prefixes,
-            objects,
-            extensions: Default::default(),
-        })
-    }
+    fn try_from(value: ListResponse) -> Result<Self> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,15 +41,7 @@ pub struct ListContents {
 impl TryFrom<ListContents> for ObjectMeta {
     type Error = crate::Error;
 
-    fn try_from(value: ListContents) -> Result<Self> {
-        Ok(Self {
-            location: Path::parse(value.key)?,
-            last_modified: value.last_modified,
-            size: value.size,
-            e_tag: value.e_tag,
-            version: None,
-        })
-    }
+    fn try_from(value: ListContents) -> Result<Self> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,30 +78,7 @@ pub(crate) struct PartMetadata {
 }
 
 impl From<Vec<PartId>> for CompleteMultipartUpload {
-    fn from(value: Vec<PartId>) -> Self {
-        let part = value
-            .into_iter()
-            .enumerate()
-            .map(|(part_idx, part)| {
-                let md = match quick_xml::de::from_str::<PartMetadata>(&part.content_id) {
-                    Ok(md) => md,
-                    // fallback to old way
-                    Err(_) => PartMetadata {
-                        e_tag: part.content_id.clone(),
-                        checksum_sha256: None,
-                        checksum_crc64nvme: None,
-                    },
-                };
-                MultipartPart {
-                    e_tag: md.e_tag,
-                    part_number: part_idx + 1,
-                    checksum_sha256: md.checksum_sha256,
-                    checksum_crc64nvme: md.checksum_crc64nvme,
-                }
-            })
-            .collect();
-        Self { part }
-    }
+    fn from(value: Vec<PartId>) -> Self { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, Serialize)]

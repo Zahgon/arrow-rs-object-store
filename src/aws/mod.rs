@@ -1,35 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
-
-//! An object store implementation for S3
-//!
-//! See the [Feature Flags](crate#feature-flags) section for the difference
-//! between the `aws` and `aws-base` features.
-//!
-//! ## Multipart uploads
-//!
-//! Multipart uploads can be initiated with the [`ObjectStore::put_multipart_opts`] method.
-//!
-//! If the writer fails for any reason, you may have parts uploaded to AWS but not
-//! used that you will be charged for. [`MultipartUpload::abort`] may be invoked to drop
-//! these unneeded parts, however, it is recommended that you consider implementing
-//! [automatic cleanup] of unused parts that are older than some threshold.
-//!
-//! [automatic cleanup]: https://aws.amazon.com/blogs/aws/s3-lifecycle-management-update-support-for-multipart-uploads-and-delete-markers/
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
@@ -71,92 +39,35 @@ pub use precondition::{S3ConditionalPut, S3CopyIfNotExists};
 #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
 pub use resolve::resolve_bucket_region;
 
-/// This struct is used to maintain the URI path encoding
 const STRICT_PATH_ENCODE_SET: percent_encoding::AsciiSet = STRICT_ENCODE_SET.remove(b'/');
 
 const STORE: &str = "S3";
 
-/// [`CredentialProvider`] for [`AmazonS3`]
 pub type AwsCredentialProvider = Arc<dyn CredentialProvider<Credential = AwsCredential>>;
 use crate::client::parts::Parts;
 use crate::list::{PaginatedListOptions, PaginatedListResult, PaginatedListStore};
 pub use credential::{AwsAuthorizer, AwsCredential};
 
-/// Interface for [Amazon S3](https://aws.amazon.com/s3/).
 #[derive(Debug, Clone)]
 pub struct AmazonS3 {
     client: Arc<S3Client>,
 }
 
 impl std::fmt::Display for AmazonS3 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "AmazonS3({})", self.client.config.bucket)
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl AmazonS3 {
-    /// Returns the [`AwsCredentialProvider`] used by [`AmazonS3`]
-    pub fn credentials(&self) -> &AwsCredentialProvider {
-        &self.client.config.credentials
-    }
+    
+    pub fn credentials(&self) -> &AwsCredentialProvider { panic!("STUB: not implemented") }
 
-    /// Create a full URL to the resource specified by `path` with this instance's configuration.
-    fn path_url(&self, path: &Path) -> String {
-        self.client.config.path_url(path)
-    }
+    fn path_url(&self, path: &Path) -> String { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl Signer for AmazonS3 {
-    /// Create a URL containing the relevant [AWS SigV4] query parameters that authorize a request
-    /// via `method` to the resource at `path` valid for the duration specified in `expires_in`.
-    ///
-    /// [AWS SigV4]: https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html
-    ///
-    /// # Example
-    ///
-    /// This example returns a URL that will enable a user to upload a file to
-    /// "some-folder/some-file.txt" in the next hour.
-    ///
-    /// ```
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// # use object_store::{aws::AmazonS3Builder, path::Path, signer::Signer};
-    /// # use http::Method;
-    /// # use std::time::Duration;
-    /// #
-    /// let region = "us-east-1";
-    /// let s3 = AmazonS3Builder::new()
-    ///     .with_region(region)
-    ///     .with_bucket_name("my-bucket")
-    ///     .with_access_key_id("my-access-key-id")
-    ///     .with_secret_access_key("my-secret-access-key")
-    ///     .build()?;
-    ///
-    /// let url = s3.signed_url(
-    ///     Method::PUT,
-    ///     &Path::from("some-folder/some-file.txt"),
-    ///     Duration::from_secs(60 * 60)
-    /// ).await?;
-    /// #     Ok(())
-    /// # }
-    /// ```
-    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
-        let crypto = self.client.config.crypto()?;
-        let credential = self.credentials().get_credential().await?;
-        let authorizer = AwsAuthorizer::new(&credential, "s3", &self.client.config.region)
-            .with_request_payer(self.client.config.request_payer)
-            .with_crypto(crypto);
-
-        let path_url = self.path_url(path);
-        let mut url = path_url.parse().map_err(|e| Error::Generic {
-            store: STORE,
-            source: format!("Unable to parse url {path_url}: {e}").into(),
-        })?;
-
-        authorizer.sign(method, &mut url, expires_in)?;
-
-        Ok(url)
-    }
+    
+    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -166,258 +77,32 @@ impl ObjectStore for AmazonS3 {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        let PutOptions {
-            mode,
-            tags,
-            attributes,
-            extensions,
-        } = opts;
-
-        let request = self
-            .client
-            .request(Method::PUT, location)
-            .with_payload(payload)?
-            .with_attributes(attributes)
-            .with_tags(tags)
-            .with_extensions(extensions)
-            .with_encryption_headers();
-
-        match (mode, &self.client.config.conditional_put) {
-            (PutMode::Overwrite, _) => request.idempotent(true).do_put().await,
-            (PutMode::Create, S3ConditionalPut::Disabled) => Err(Error::NotImplemented {
-                operation:
-                    "`put_opts` with mode `PutMode::Create` when conditional put is disabled".into(),
-                implementer: self.to_string(),
-            }),
-            (PutMode::Create, S3ConditionalPut::ETagMatch) => {
-                match request.header(&IF_NONE_MATCH, "*").do_put().await {
-                    // Technically If-None-Match should return NotModified but some stores,
-                    // such as R2, instead return PreconditionFailed
-                    // https://developers.cloudflare.com/r2/api/s3/extensions/#conditional-operations-in-putobject
-                    Err(e @ Error::NotModified { .. } | e @ Error::Precondition { .. }) => {
-                        Err(Error::AlreadyExists {
-                            path: location.to_string(),
-                            source: Box::new(e),
-                        })
-                    }
-                    r => r,
-                }
-            }
-            (PutMode::Update(v), put) => {
-                let etag = v.e_tag.ok_or_else(|| Error::Generic {
-                    store: STORE,
-                    source: "ETag required for conditional put".to_string().into(),
-                })?;
-                match put {
-                    S3ConditionalPut::ETagMatch => {
-                        match request
-                            .header(&IF_MATCH, etag.as_str())
-                            // Real S3 will occasionally report 409 Conflict
-                            // if there are concurrent `If-Match` requests
-                            // in flight, so we need to be prepared to retry
-                            // 409 responses.
-                            .retry_on_conflict(true)
-                            .do_put()
-                            .await
-                        {
-                            // Real S3 reports NotFound rather than PreconditionFailed when the
-                            // object doesn't exist. Convert to PreconditionFailed for
-                            // consistency with R2. This also matches what the HTTP spec
-                            // says the behavior should be.
-                            Err(Error::NotFound { path, source }) => {
-                                Err(Error::Precondition { path, source })
-                            }
-                            r => r,
-                        }
-                    }
-                    S3ConditionalPut::Disabled => Err(Error::NotImplemented {
-                        operation:
-                            "`put_opts` with mode `PutMode::Update` when conditional put is disabled"
-                                .into(),
-                        implementer: self.to_string(),
-                    }),
-                }
-            }
-        }
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        let upload_id = self.client.create_multipart(location, opts).await?;
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-        Ok(Box::new(S3MultiPartUpload {
-            part_idx: 0,
-            state: Arc::new(UploadState {
-                client: Arc::clone(&self.client),
-                location: location.clone(),
-                upload_id: upload_id.clone(),
-                parts: Default::default(),
-            }),
-        }))
-    }
-
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        self.client.get_opts(location, options).await
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        let client = Arc::clone(&self.client);
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-        // Some S3-compatible providers do not implement
-        // the bulk `DeleteObjects` API (`POST /?delete`). When bulk delete is
-        // disabled, fall back to parallel single-object `DELETE /key` requests,
-        // which are part of the core S3 API supported by every provider.
-        if client.config.disable_bulk_delete {
-            return locations
-                .map(move |location| {
-                    let client = Arc::clone(&client);
-                    async move {
-                        let location = location?;
-                        client.delete_request(&location).await?;
-                        Ok(location)
-                    }
-                })
-                .buffered(20)
-                .boxed();
-        }
-
-        locations
-            .try_chunks(1_000)
-            .map(move |locations| {
-                let client = Arc::clone(&client);
-                async move {
-                    // Early return the error. We ignore the paths that have already been
-                    // collected into the chunk.
-                    let locations = locations.map_err(|e| e.1)?;
-                    client
-                        .bulk_delete_request(locations)
-                        .await
-                        .map(futures_util::stream::iter)
-                }
-            })
-            .buffered(20)
-            .try_flatten()
-            .boxed()
-    }
-
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.client.list(prefix)
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        if self.client.config.is_s3_express() {
-            let offset = offset.clone();
-            // S3 Express does not support start-after
-            return self
-                .client
-                .list(prefix)
-                .try_filter(move |f| futures_util::future::ready(f.location > offset))
-                .boxed();
-        }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-        self.client.list_with_offset(prefix, offset)
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        self.client.list_with_delimiter(prefix).await
-    }
-
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        let CopyOptions {
-            mode,
-            extensions: _,
-        } = options;
-
-        match mode {
-            CopyMode::Overwrite => {
-                self.client
-                    .copy_request(from, to)
-                    .idempotent(true)
-                    .send()
-                    .await?;
-                Ok(())
-            }
-            CopyMode::Create => {
-                let (k, v, status) = match &self.client.config.copy_if_not_exists {
-                    Some(S3CopyIfNotExists::Header(k, v)) => {
-                        (k, v, StatusCode::PRECONDITION_FAILED)
-                    }
-                    Some(S3CopyIfNotExists::HeaderWithStatus(k, v, status)) => (k, v, *status),
-                    Some(S3CopyIfNotExists::Multipart) => {
-                        let upload_id = self
-                            .client
-                            .create_multipart(to, PutMultipartOptions::default())
-                            .await?;
-
-                        let res = async {
-                            let part_id = self
-                                .client
-                                .put_part(to, &upload_id, 0, PutPartPayload::Copy(from))
-                                .await?;
-                            match self
-                                .client
-                                .complete_multipart(
-                                    to,
-                                    &upload_id,
-                                    vec![part_id],
-                                    CompleteMultipartMode::Create,
-                                )
-                                .await
-                            {
-                                Err(e @ Error::Precondition { .. }) => Err(Error::AlreadyExists {
-                                    path: to.to_string(),
-                                    source: Box::new(e),
-                                }),
-                                Ok(_) => Ok(()),
-                                Err(e) => Err(e),
-                            }
-                        }
-                        .await;
-
-                        // If the multipart upload failed, make a best effort attempt to
-                        // clean it up. It's the caller's responsibility to add a
-                        // lifecycle rule if guaranteed cleanup is required, as we
-                        // cannot protect against an ill-timed process crash.
-                        if res.is_err() {
-                            let _ = self.client.abort_multipart(to, &upload_id).await;
-                        }
-
-                        return res;
-                    }
-                    None => {
-                        return Err(Error::NotSupported {
-                            source: "S3 does not support copy-if-not-exists".to_string().into(),
-                        });
-                    }
-                };
-
-                let req = self.client.copy_request(from, to);
-                match req.header(k, v).send().await {
-                    Err(RequestError::Retry { source, path })
-                        if source.status() == Some(status) =>
-                    {
-                        Err(Error::AlreadyExists {
-                            source: Box::new(source),
-                            path,
-                        })
-                    }
-                    Err(e) => Err(e.into()),
-                    Ok(_) => Ok(()),
-                }
-            }
-        }
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug)]
@@ -436,121 +121,23 @@ struct UploadState {
 
 #[async_trait]
 impl MultipartUpload for S3MultiPartUpload {
-    fn put_part(&mut self, data: PutPayload) -> UploadPart {
-        let idx = self.part_idx;
-        self.part_idx += 1;
-        let state = Arc::clone(&self.state);
-        Box::pin(async move {
-            let part = state
-                .client
-                .put_part(
-                    &state.location,
-                    &state.upload_id,
-                    idx,
-                    PutPartPayload::Part(data),
-                )
-                .await?;
-            state.parts.put(idx, part);
-            Ok(())
-        })
-    }
+    fn put_part(&mut self, data: PutPayload) -> UploadPart { panic!("STUB: not implemented") }
 
-    async fn complete(&mut self) -> Result<PutResult> {
-        let parts = self.state.parts.finish(self.part_idx)?;
+    async fn complete(&mut self) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-        self.state
-            .client
-            .complete_multipart(
-                &self.state.location,
-                &self.state.upload_id,
-                parts,
-                CompleteMultipartMode::Overwrite,
-            )
-            .await
-    }
-
-    async fn abort(&mut self) -> Result<()> {
-        self.state
-            .client
-            .request(Method::DELETE, &self.state.location)
-            .query(&[("uploadId", &self.state.upload_id)])
-            .idempotent(true)
-            .send()
-            .await?;
-
-        Ok(())
-    }
+    async fn abort(&mut self) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
 impl MultipartStore for AmazonS3 {
-    /// Create a new multipart upload, returning its [`MultipartId`].
-    ///
-    /// This is the low-level [`MultipartStore`] API, which gives direct control
-    /// over individual parts. See [`ObjectStoreExt::put_multipart`] for a
-    /// higher-level API that handles parts automatically.
-    ///
-    /// # Example
-    ///
-    /// Create a multipart upload, upload two parts, and finalize it by calling
-    /// [`complete_multipart`]:
-    ///
-    /// ```no_run
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// # use object_store::{aws::AmazonS3Builder, multipart::MultipartStore, path::Path, PutPayload};
-    /// #
-    /// let s3 = AmazonS3Builder::new()
-    ///     .with_region("us-east-1")
-    ///     .with_bucket_name("my-bucket")
-    ///     .with_access_key_id("my-access-key-id")
-    ///     .with_secret_access_key("my-secret-access-key")
-    ///     .build()?;
-    ///
-    /// let path = Path::from("data/large_file");
-    ///
-    /// // Start the upload, obtaining an id used to reference it in later calls
-    /// let id = s3.create_multipart(&path).await?;
-    ///
-    /// // Upload the individual parts. Every part except the last must be at least
-    /// // 5 MiB.
-    /// let part0 = s3
-    ///     .put_part(&path, &id, 0, PutPayload::from(vec![0; 5 * 1024 * 1024]))
-    ///     .await?;
-    /// let part1 = s3
-    ///     .put_part(&path, &id, 1, PutPayload::from("the final part"))
-    ///     .await?;
-    ///
-    /// // Finalize the upload. The parts must be provided in `part_idx` order.
-    /// s3.complete_multipart(&path, &id, vec![part0, part1]).await?;
-    /// #     Ok(())
-    /// # }
-    /// ```
-    ///
-    /// Every part except the last must be at least 5 MiB. Parts may be uploaded
-    /// concurrently and in any order, provided each is given the correct
-    /// `part_idx`. See [Amazon S3 multipart upload limits] for the full set of
-    /// size and count constraints.
-    ///
-    /// To discard an upload instead of completing it, call
-    /// [`abort_multipart`] with the same `id`.
-    ///
-    /// [`ObjectStoreExt::put_multipart`]: crate::ObjectStoreExt::put_multipart
-    /// [`complete_multipart`]: MultipartStore::complete_multipart
-    /// [`abort_multipart`]: MultipartStore::abort_multipart
-    /// [Amazon S3 multipart upload limits]: https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html
-    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> {
-        self.client
-            .create_multipart(path, PutMultipartOptions::default())
-            .await
-    }
+    
+    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn create_multipart_opts(
         &self,
         path: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<MultipartId> {
-        self.client.create_multipart(path, opts).await
-    }
+    ) -> Result<MultipartId> { panic!("STUB: not implemented") }
 
     async fn put_part(
         &self,
@@ -558,31 +145,16 @@ impl MultipartStore for AmazonS3 {
         id: &MultipartId,
         part_idx: usize,
         data: PutPayload,
-    ) -> Result<PartId> {
-        self.client
-            .put_part(path, id, part_idx, PutPartPayload::Part(data))
-            .await
-    }
+    ) -> Result<PartId> { panic!("STUB: not implemented") }
 
     async fn complete_multipart(
         &self,
         path: &Path,
         id: &MultipartId,
         parts: Vec<PartId>,
-    ) -> Result<PutResult> {
-        self.client
-            .complete_multipart(path, id, parts, CompleteMultipartMode::Overwrite)
-            .await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
-    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> {
-        self.client
-            .request(Method::DELETE, path)
-            .query(&[("uploadId", id)])
-            .send()
-            .await?;
-        Ok(())
-    }
+    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -591,9 +163,7 @@ impl PaginatedListStore for AmazonS3 {
         &self,
         prefix: Option<&str>,
         opts: PaginatedListOptions,
-    ) -> Result<PaginatedListResult> {
-        self.client.list_request(prefix, opts).await
-    }
+    ) -> Result<PaginatedListResult> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -747,8 +317,7 @@ mod tests {
     #[tokio::test]
     async fn s3_test() {
         maybe_skip_integration!();
-        // tag the extensions of every HTTP response with a marker,
-        // allowing response_extensions to verify their propagation
+        
         let config =
             AmazonS3Builder::from_env().with_http_connector(MarkerHttpConnector::default());
 
@@ -775,7 +344,6 @@ mod tests {
         list_paginated(&integration, &integration).await;
         response_extensions(&integration, true).await;
 
-        // Object tagging is not supported by S3 Express One Zone
         if config.session_provider.is_none() {
             tagging(
                 Arc::new(AmazonS3 {
@@ -797,17 +365,14 @@ mod tests {
             put_opts(&integration, true).await;
         }
 
-        // run integration test with unsigned payload enabled
         let builder = AmazonS3Builder::from_env().with_unsigned_payload(true);
         let integration = builder.build().unwrap();
         put_get_delete_list(&integration).await;
 
-        // run integration test with checksum set to sha256
         let builder = AmazonS3Builder::from_env().with_checksum_algorithm(Checksum::SHA256);
         let integration = builder.build().unwrap();
         put_get_delete_list(&integration).await;
 
-        // run integration test with checksum set to crc64nvme
         let builder = AmazonS3Builder::from_env().with_checksum_algorithm(Checksum::CRC64NVME);
         let integration = builder.build().unwrap();
         put_get_delete_list(&integration).await;
@@ -876,7 +441,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "Tests shouldn't call use remote services by default"]
     async fn test_disable_creds() {
-        // https://registry.opendata.aws/daylight-osm/
+        
         let v1 = AmazonS3Builder::new()
             .with_bucket_name("daylight-map-distribution")
             .with_region("us-west-1")
@@ -947,7 +512,6 @@ mod tests {
         }
     }
 
-    /// See CONTRIBUTING.md for the MinIO setup for this test.
     #[tokio::test]
     async fn test_s3_ssec_encryption_with_minio() {
         if std::env::var("TEST_S3_SSEC_ENCRYPTION").is_err() {
@@ -973,18 +537,14 @@ mod tests {
             Path::from("test-encryption-3"),
         ];
 
-        // Test put with sse-c.
         store.put(&locations[0], data.clone()).await.unwrap();
 
-        // Test copy with sse-c.
         store.copy(&locations[0], &locations[1]).await.unwrap();
 
-        // Test multipart upload with sse-c.
         let mut upload = store.put_multipart(&locations[2]).await.unwrap();
         upload.put_part(data.clone()).await.unwrap();
         upload.complete().await.unwrap();
 
-        // Test get with sse-c.
         for location in &locations {
             let mut context = RetryContext::new(&store.client.config.retry_config);
 
@@ -1013,27 +573,22 @@ mod tests {
         }
     }
 
-    /// Integration test that ensures I/O is done on an alternate threadpool
-    /// when using the `SpawnedReqwestConnector`.
     #[cfg(feature = "reqwest")]
     #[test]
     fn s3_alternate_threadpool_spawned_request_connector() {
         maybe_skip_integration!();
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
 
-        // Runtime with I/O enabled
         let io_runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all() // <-- turns on IO
+            .enable_all() 
             .build()
             .unwrap();
 
-        // Runtime without I/O enabled
         let non_io_runtime = tokio::runtime::Builder::new_current_thread()
-            // note: no call to enable_all
+            
             .build()
             .unwrap();
 
-        // run the io runtime in a different thread
         let io_handle = io_runtime.handle().clone();
         let thread_handle = std::thread::spawn(move || {
             io_runtime.block_on(async move {
@@ -1042,27 +597,24 @@ mod tests {
         });
 
         let store = AmazonS3Builder::from_env()
-            // use different bucket to avoid collisions with other tests
+            
             .with_bucket_name("test-bucket-for-spawn")
             .with_http_connector(SpawnedReqwestConnector::new(io_handle))
             .build()
             .unwrap();
 
-        // run a request on the non io runtime -- will fail if the connector
-        // does not spawn the request to the io runtime
         non_io_runtime
             .block_on(async move {
                 let path = Path::from("alternate_threadpool/test.txt");
-                store.delete(&path).await.ok(); // remove the file if it exists from prior runs
+                store.delete(&path).await.ok(); 
                 store.put(&path, "foo".into()).await?;
                 let res = store.get(&path).await?.bytes().await?;
                 assert_eq!(res.as_ref(), b"foo");
-                store.delete(&path).await?; // cleanup
+                store.delete(&path).await?; 
                 Ok(()) as Result<()>
             })
             .expect("failed to run request on non io runtime");
 
-        // shutdown the io runtime and thread
         shutdown_tx.send(()).ok();
         thread_handle.join().expect("runtime thread panicked");
     }

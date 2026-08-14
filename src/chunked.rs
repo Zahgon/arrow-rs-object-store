@@ -1,21 +1,3 @@
-// Licensed to the Apache Software Foundation (ASF) under one
-// or more contributor license agreements.  See the NOTICE file
-// distributed with this work for additional information
-// regarding copyright ownership.  The ASF licenses this file
-// to you under the Apache License, Version 2.0 (the
-// "License"); you may not use this file except in compliance
-// with the License.  You may obtain a copy of the License at
-//
-//   http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing,
-// software distributed under the License is distributed on an
-// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-// KIND, either express or implied.  See the License for the
-// specific language governing permissions and limitations
-// under the License.
-
-//! A [`ChunkedStore`] that can be used to test streaming behaviour
 
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Range;
@@ -33,31 +15,19 @@ use crate::{
 };
 use crate::{PutPayload, Result};
 
-/// Wraps a [`ObjectStore`] and makes its get response return chunks
-/// in a controllable manner.
-///
-/// A `ChunkedStore` makes the memory consumption and performance of
-/// the wrapped [`ObjectStore`] worse. It is intended for use within
-/// tests, to control the chunks in the produced output streams. For
-/// example, it is used to verify the delimiting logic in
-/// newline_delimited_stream.
 #[derive(Debug)]
 pub struct ChunkedStore {
     inner: Arc<dyn ObjectStore>,
-    chunk_size: usize, // chunks are in memory, so we use usize not u64
+    chunk_size: usize, 
 }
 
 impl ChunkedStore {
-    /// Creates a new [`ChunkedStore`] with the specified chunk_size
-    pub fn new(inner: Arc<dyn ObjectStore>, chunk_size: usize) -> Self {
-        Self { inner, chunk_size }
-    }
+    
+    pub fn new(inner: Arc<dyn ObjectStore>, chunk_size: usize) -> Self { panic!("STUB: not implemented") }
 }
 
 impl Display for ChunkedStore {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ChunkedStore({})", self.inner)
-    }
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
 
 #[async_trait]
@@ -68,107 +38,36 @@ impl ObjectStore for ChunkedStore {
         location: &Path,
         payload: PutPayload,
         opts: PutOptions,
-    ) -> Result<PutResult> {
-        self.inner.put_opts(location, payload, opts).await
-    }
+    ) -> Result<PutResult> { panic!("STUB: not implemented") }
 
     async fn put_multipart_opts(
         &self,
         location: &Path,
         opts: PutMultipartOptions,
-    ) -> Result<Box<dyn MultipartUpload>> {
-        self.inner.put_multipart_opts(location, opts).await
-    }
+    ) -> Result<Box<dyn MultipartUpload>> { panic!("STUB: not implemented") }
 
-    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
-        let r = self.inner.get_opts(location, options).await?;
-        let stream = match r.payload {
-            #[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
-            GetResultPayload::File(file, path) => {
-                crate::local::chunked_stream(file, path, r.range.clone(), self.chunk_size)
-            }
-            GetResultPayload::Stream(stream) => {
-                let buffer = BytesMut::new();
-                futures_util::stream::unfold(
-                    (stream, buffer, false, self.chunk_size),
-                    |(mut stream, mut buffer, mut exhausted, chunk_size)| async move {
-                        // Keep accumulating bytes until we reach capacity as long as
-                        // the stream can provide them:
-                        if exhausted {
-                            return None;
-                        }
-                        while buffer.len() < chunk_size {
-                            match stream.next().await {
-                                None => {
-                                    exhausted = true;
-                                    let slice = buffer.split_off(0).freeze();
-                                    return Some((
-                                        Ok(slice),
-                                        (stream, buffer, exhausted, chunk_size),
-                                    ));
-                                }
-                                Some(Ok(bytes)) => {
-                                    buffer.put(bytes);
-                                }
-                                Some(Err(e)) => {
-                                    return Some((
-                                        Err(crate::Error::Generic {
-                                            store: "ChunkedStore",
-                                            source: Box::new(e),
-                                        }),
-                                        (stream, buffer, exhausted, chunk_size),
-                                    ));
-                                }
-                            };
-                        }
-                        // Return the chunked values as the next value in the stream
-                        let slice = buffer.split_to(chunk_size).freeze();
-                        Some((Ok(slice), (stream, buffer, exhausted, chunk_size)))
-                    },
-                )
-                .boxed()
-            }
-        };
-        Ok(GetResult {
-            payload: GetResultPayload::Stream(stream),
-            ..r
-        })
-    }
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> { panic!("STUB: not implemented") }
 
-    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> {
-        self.inner.get_ranges(location, ranges).await
-    }
+    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> { panic!("STUB: not implemented") }
 
     fn delete_stream(
         &self,
         locations: BoxStream<'static, Result<Path>>,
-    ) -> BoxStream<'static, Result<Path>> {
-        self.inner.delete_stream(locations)
-    }
+    ) -> BoxStream<'static, Result<Path>> { panic!("STUB: not implemented") }
 
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.inner.list(prefix)
-    }
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
     fn list_with_offset(
         &self,
         prefix: Option<&Path>,
         offset: &Path,
-    ) -> BoxStream<'static, Result<ObjectMeta>> {
-        self.inner.list_with_offset(prefix, offset)
-    }
+    ) -> BoxStream<'static, Result<ObjectMeta>> { panic!("STUB: not implemented") }
 
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
-        self.inner.list_with_delimiter(prefix).await
-    }
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> { panic!("STUB: not implemented") }
 
-    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> {
-        self.inner.copy_opts(from, to, options).await
-    }
+    async fn copy_opts(&self, from: &Path, to: &Path, options: CopyOptions) -> Result<()> { panic!("STUB: not implemented") }
 
-    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> {
-        self.inner.rename_opts(from, to, options).await
-    }
+    async fn rename_opts(&self, from: &Path, to: &Path, options: RenameOptions) -> Result<()> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
